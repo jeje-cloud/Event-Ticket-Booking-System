@@ -48,6 +48,24 @@ def db_session(db_engine: object) -> Iterator[object]:
 
 
 @pytest.fixture
+def client(db_session):
+    from fastapi.testclient import TestClient
+
+    from app.database import get_db
+    from app.main import app
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
 def schema_models() -> tuple[type, type]:
     from app.models import Event, User
 
