@@ -3,7 +3,7 @@ from uuid import uuid4
 
 def _credentials() -> dict[str, str]:
     return {
-        "email": f"user-{uuid4().hex}@example.test",
+        "email": f"user-{uuid4().hex}@example.com",
         "password": "valid-test-password",
         "name": "Test User",
     }

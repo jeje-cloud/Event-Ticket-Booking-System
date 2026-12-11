@@ -17,7 +17,7 @@ def _event_payload(**overrides) -> dict:
 
 def _register_user(client) -> tuple[dict[str, str], str]:
     credentials = {
-        "email": f"user-{uuid4().hex}@example.test",
+        "email": f"user-{uuid4().hex}@example.com",
         "password": "valid-test-password",
         "name": "Test User",
     }
@@ -33,7 +33,7 @@ def _register_user(client) -> tuple[dict[str, str], str]:
 
 def _admin_headers(client, db_session, seed_admin_function) -> dict[str, str]:
     credentials = {
-        "email": f"admin-{uuid4().hex}@example.test",
+        "email": f"admin-{uuid4().hex}@example.com",
         "password": "valid-admin-password",
         "name": "Test Admin",
     }

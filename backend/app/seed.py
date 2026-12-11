@@ -2,14 +2,11 @@ import os
 from collections.abc import Mapping
 
 from dotenv import load_dotenv
-from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import User
-
-
-_password_hash = PasswordHash.recommended()
+from app.security import password_hasher
 
 
 def seed_admin(
@@ -39,7 +36,7 @@ def seed_admin(
         admin = User(
             email=email,
             name=name,
-            password_hash=_password_hash.hash(password),
+            password_hash=password_hasher.hash(password),
             role="admin",
         )
         session.add(admin)
