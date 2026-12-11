@@ -22,13 +22,31 @@ def test_user_email_is_unique(schema_models) -> None:
     assert _has_unique_constraint(user_model.__table__, "email")
 
 
+def test_user_role_defaults_to_user(schema_models) -> None:
+    _, user_model = schema_models
+
+    assert user_model.__table__.c["role"].default.arg == "user"
+
+
 def test_event_price_is_numeric_10_2(schema_models) -> None:
     event_model, _ = schema_models
-    price_type = event_model.__table__.c["price"].type
+    price_type = event_model.__table__.c["ticket_price"].type
 
     assert isinstance(price_type, Numeric)
     assert price_type.precision == 10
     assert price_type.scale == 2
+
+
+def test_event_seat_and_price_checks_use_expected_columns(schema_models) -> None:
+    event_model, _ = schema_models
+    checks = {
+        constraint.sqltext.text
+        for constraint in event_model.__table__.constraints
+        if constraint.__class__.__name__ == "CheckConstraint"
+    }
+
+    assert "seats_available >= 0" in checks
+    assert "ticket_price >= 0" in checks
 
 
 def test_event_start_time_is_timezone_aware(schema_models) -> None:

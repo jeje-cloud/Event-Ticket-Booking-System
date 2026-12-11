@@ -9,3 +9,6 @@
 ## Step 1 — Database and persistence
 
 - [x] 1.1 Add PostgreSQL test fixtures and RED contracts for schema constraints and idempotent admin seeding; pytest collects all tests, and five fail at fixture setup because the database/models/admin-seed implementation is not present yet.
+- [x] 1.2 Implement SQLAlchemy database setup and `users`, `events`, and `bookings` models with schema constraints.
+- [x] 1.3 Initialize Alembic and generate the initial migration; verified tables, foreign keys, explicit unique constraints, `NUMERIC(10, 2)` pricing, and requested CHECK constraints in generated SQL. Created `event_booking_test` and verified `upgrade head` → `downgrade base` → `upgrade head`.
+- [x] 1.4 Add idempotent, environment-configured admin seeding and default `user` role; applied the users.name/role-default migration to both local databases.

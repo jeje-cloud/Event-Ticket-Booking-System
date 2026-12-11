@@ -33,6 +33,10 @@ Stop the service with `docker compose down`. The named `postgres_data` volume pe
 
 Install PostgreSQL 16 locally using the official installer for your operating system (for Windows, use the PostgreSQL Windows installer; on macOS, use the official installer or Homebrew; on Linux, use your distribution's package manager). During setup, create a database named `event_booking` and a dedicated role named `event_app` with a password. Ensure the server listens on localhost port `5432`, then configure the backend connection URL as `postgresql+psycopg://event_app:<your-password>@localhost:5432/event_booking`. Keep the credentials local and out of version control; the root `.env` file is ignored by Git.
 
+### Initial admin account
+
+Copy `backend/.env.example` to `backend/.env` and replace the example password before use. `seed_admin` reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` from the process environment or `.env`; credentials may also be passed directly to the function. Passwords are stored as Argon2 hashes. The seeder is safe to rerun: it reuses the account for the configured email rather than inserting a duplicate.
+
 ## Project decisions
 
 - Monetary values use `NUMERIC(10,2)` in the database and Python `Decimal`; never use floating-point values for money.
