@@ -1,0 +1,45 @@
+# Event Booking System
+
+A monorepo for an event-booking application.
+
+## Repository layout
+
+- `backend/` — Python API and database layer
+- `frontend/` — React web application
+- `prompts/` — project prompts and planning materials
+- `PROGRESS.md` — implementation checklist and progress notes
+
+## Planned stack
+
+- **Backend:** Python, FastAPI, Pydantic v2, SQLAlchemy 2.0 (synchronous), Alembic, PostgreSQL
+- **Authentication:** PyJWT for tokens; pwdlib with Argon2 for password hashing
+- **Backend tests:** pytest, FastAPI TestClient, pytest-cov, using a real PostgreSQL test database
+- **Frontend:** HTML5, CSS3, React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query
+- **Frontend tests:** Vitest and React Testing Library
+- **Local database:** PostgreSQL via Docker Compose, with a native-install alternative documented
+- **Deployment:** Neon (database), Render (API), and Vercel (frontend), using free tiers
+
+> Before deployment, check the providers' current free-tier limits; limits and terms can change.
+
+## Local PostgreSQL
+
+### Docker Compose (recommended)
+
+Docker Desktop (Windows/macOS) or Docker Engine with the Compose plugin (Linux) is required. From the repository root, start the database with `docker compose up -d db`. The container publishes PostgreSQL only on localhost at port `5432` and reports healthy when it accepts connections. Defaults are database `event_booking`, user `event_app`, and password `local_dev_password`; these are for local development only. Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` in a root `.env` file to override them. The matching application connection URL is `postgresql+psycopg://event_app:local_dev_password@localhost:5432/event_booking`.
+
+Stop the service with `docker compose down`. The named `postgres_data` volume persists the database between stops. To remove the database and all its data, use `docker compose down -v`.
+
+### Native PostgreSQL alternative
+
+Install PostgreSQL 16 locally using the official installer for your operating system (for Windows, use the PostgreSQL Windows installer; on macOS, use the official installer or Homebrew; on Linux, use your distribution's package manager). During setup, create a database named `event_booking` and a dedicated role named `event_app` with a password. Ensure the server listens on localhost port `5432`, then configure the backend connection URL as `postgresql+psycopg://event_app:<your-password>@localhost:5432/event_booking`. Keep the credentials local and out of version control; the root `.env` file is ignored by Git.
+
+## Project decisions
+
+- Monetary values use `NUMERIC(10,2)` in the database and Python `Decimal`; never use floating-point values for money.
+- Timestamps are stored as timezone-aware UTC and displayed in the browser's local time.
+- Event codes are trimmed and uppercased before uniqueness checks.
+- New events cannot be dated in the past.
+- `PUT` does not change seat count; the add-seats operation does. This avoids overwriting concurrent bookings.
+- An event with any booking cannot be deleted; deletion returns `409 Conflict` so booking history survives.
+- Errors use the shape `{"error": {"code": "...", "message": "..."}}`, including validation errors.
+- Status codes: `401` when not logged in, `403` when not permitted, `404` when missing, `409` for conflicts, and `422` for invalid input.
