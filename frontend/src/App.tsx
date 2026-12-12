@@ -1,122 +1,456 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
+import { bookTickets, getCurrentEvent, getEvents, login } from './api'
+import type { EventItem } from './types'
+import './drop.css'
+
+const fallbackEvents: EventItem[] = [
+	{
+		id: 1,
+		event_code: 'NOVA-001',
+		title: 'Neon Current',
+		description: 'A late-night audiovisual set in a room built for pure momentum.',
+		starts_at: '2026-12-18T20:00:00Z',
+		seats_available: 36,
+		ticket_price: '48.00',
+	},
+	{
+		id: 2,
+		event_code: 'FORM-024',
+		title: 'Future Forms',
+		description: 'Designers, artists and founders explore the systems shaping tomorrow.',
+		starts_at: '2026-12-20T17:30:00Z',
+		seats_available: 8,
+		ticket_price: '32.50',
+	},
+	{
+		id: 3,
+		event_code: 'ALT-092',
+		title: 'Afterlight Sessions',
+		description: 'An intimate live session with emerging sound and ambient light.',
+		starts_at: '2026-12-27T19:00:00Z',
+		seats_available: 0,
+		ticket_price: '24.00',
+	},
+	{
+		id: 4,
+		event_code: 'KIN-118',
+		title: 'Kinship Summit',
+		description: 'One-day talks on community, craft and building things that last.',
+		starts_at: '2027-01-08T09:30:00Z',
+		seats_available: 124,
+		ticket_price: '65.00',
+	},
+	{
+		id: 5,
+		event_code: 'SYN-033',
+		title: 'Synthetic Bloom',
+		description: 'Generative art, spatial audio and a live installation beneath the glass.',
+		starts_at: '2027-01-16T21:00:00Z',
+		seats_available: 19,
+		ticket_price: '41.00',
+	},
+	{
+		id: 6,
+		event_code: 'DUSK-071',
+		title: 'Dusk Assembly',
+		description: 'A compact evening of conversations, short films and rooftop drinks.',
+		starts_at: '2027-01-23T18:15:00Z',
+		seats_available: 72,
+		ticket_price: '28.00',
+	},
+]
+
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+function SearchIcon() {
+	return (
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<circle cx="11" cy="11" r="6.5" />
+			<path d="m16 16 4 4" />
+		</svg>
+	)
+}
+
+function TicketIcon() {
+	return (
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V9a3 3 0 0 0 0 6v1.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V15a3 3 0 0 0 0-6Z" />
+			<path d="M8 9v6M16 9v6" />
+		</svg>
+	)
+}
+
+function CloseIcon() {
+	return (
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M6 6l12 12M18 6 6 18" />
+		</svg>
+	)
+}
+
+function seatStatus(seats: number) {
+	if (seats === 0) return { label: 'Sold out', className: 'sold-out' }
+	if (seats <= 10) return { label: 'Selling fast', className: 'selling-fast' }
+	return { label: 'Available', className: 'available' }
+}
+
+function formatDate(value: string) {
+	const date = new Date(value)
+	return new Intl.DateTimeFormat('en-US', {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: 'UTC',
+		timeZoneName: 'short',
+	}).format(date)
+}
 
 function App() {
-  const [count, setCount] = useState(0)
+	const [events, setEvents] = useState<EventItem[]>(fallbackEvents)
+	const [query, setQuery] = useState('')
+	const [filter, setFilter] = useState<'all' | 'available' | 'selling' | 'sold'>('all')
+	const [selected, setSelected] = useState<EventItem | null>(null)
+	const [tickets, setTickets] = useState(1)
+	const [drawerStatus, setDrawerStatus] = useState<'idle' | 'loading' | 'success' | 'conflict' | 'unauthenticated' | 'validation' | 'error'>('idle')
+	const [message, setMessage] = useState('')
+	const [token, setToken] = useState(() => localStorage.getItem('drop_access_token') ?? '')
+	const [userName, setUserName] = useState(() => localStorage.getItem('drop_user_name') ?? '')
+	const [authOpen, setAuthOpen] = useState(false)
+	const [authError, setAuthError] = useState('')
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+	useEffect(() => {
+		getEvents()
+			.then(setEvents)
+			.catch(() => {
+				// The fallback data keeps the showcase usable while the API is offline.
+			})
+	}, [])
 
-      <div className="ticks"></div>
+	const filteredEvents = useMemo(() => {
+		const normalized = query.trim().toLowerCase()
+		return events.filter((event) => {
+			const matchesQuery = !normalized || [event.event_code, event.title, event.description]
+				.filter(Boolean)
+				.some((value) => value?.toLowerCase().includes(normalized))
+			const matchesFilter =
+				filter === 'all' ||
+				(filter === 'available' && event.seats_available > 10) ||
+				(filter === 'selling' && event.seats_available > 0 && event.seats_available <= 10) ||
+				(filter === 'sold' && event.seats_available === 0)
+			return matchesQuery && matchesFilter
+		})
+	}, [events, filter, query])
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+	function openDrawer(event: EventItem) {
+		setSelected(event)
+		setTickets(1)
+		setDrawerStatus('idle')
+		setMessage('')
+	}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+	function closeDrawer() {
+		setSelected(null)
+		setDrawerStatus('idle')
+		setMessage('')
+	}
+
+	async function refreshEvent() {
+		if (!selected) return
+		setDrawerStatus('loading')
+		setMessage('Checking live inventory…')
+		try {
+			const updated = await getCurrentEvent(selected.id)
+			setSelected(updated)
+			setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
+			setTickets((current) => Math.min(Math.max(current, 1), Math.max(updated.seats_available, 1)))
+			setDrawerStatus('idle')
+			setMessage('Availability refreshed')
+		} catch (error) {
+			const status = (error as Error & { status?: number }).status
+			setDrawerStatus(status === 401 ? 'unauthenticated' : 'error')
+			setMessage(error instanceof Error ? error.message : 'Could not refresh availability')
+		}
+	}
+
+	async function handleBooking() {
+		if (!selected) return
+		if (!token) {
+			setDrawerStatus('unauthenticated')
+			setMessage('Sign in to reserve tickets.')
+			setAuthOpen(true)
+			return
+		}
+		if (tickets < 1) {
+			setDrawerStatus('validation')
+			setMessage('Choose at least one ticket.')
+			return
+		}
+		if (tickets > selected.seats_available) {
+			setDrawerStatus('validation')
+			setMessage(`Only ${selected.seats_available} ticket${selected.seats_available === 1 ? '' : 's'} remain.`)
+			return
+		}
+
+		setDrawerStatus('loading')
+		setMessage('Locking seats…')
+		try {
+			const booking = await bookTickets(selected.id, tickets, token)
+			const remaining = Math.max(selected.seats_available - tickets, 0)
+			const updated = { ...selected, seats_available: remaining }
+			setSelected(updated)
+			setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
+			setDrawerStatus('success')
+			setMessage(`${booking.tickets} ticket${booking.tickets === 1 ? '' : 's'} confirmed · ${money.format(Number(booking.total_price))}`)
+		} catch (error) {
+			const status = (error as Error & { status?: number }).status
+			if (status === 401) {
+				setDrawerStatus('unauthenticated')
+				setMessage('Your session expired. Sign in again.')
+				setAuthOpen(true)
+			} else if (status === 409) {
+				setDrawerStatus('conflict')
+				setMessage('Those seats were just taken. Refresh to see what remains.')
+			} else if (status === 422) {
+				setDrawerStatus('validation')
+				setMessage(error instanceof Error ? error.message : 'Check the ticket quantity.')
+			} else {
+				setDrawerStatus('error')
+				setMessage(error instanceof Error ? error.message : 'Booking could not be completed.')
+			}
+		}
+	}
+
+	async function handleSignIn(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault()
+		setAuthError('')
+		const form = new FormData(event.currentTarget)
+		const email = String(form.get('email') ?? '')
+		const password = String(form.get('password') ?? '')
+		try {
+			const result = await login(email, password)
+			localStorage.setItem('drop_access_token', result.access_token)
+			localStorage.setItem('drop_user_name', email.split('@')[0])
+			setToken(result.access_token)
+			setUserName(email.split('@')[0])
+			setAuthOpen(false)
+		} catch (error) {
+			setAuthError(error instanceof Error ? error.message : 'Sign in failed')
+		}
+	}
+
+	function signOut() {
+		localStorage.removeItem('drop_access_token')
+		localStorage.removeItem('drop_user_name')
+		setToken('')
+		setUserName('')
+	}
+
+	return (
+		<div className="app-shell">
+			<header className="topbar">
+				<div className="topbar-inner">
+					<button className="brand" type="button" aria-label="Go to all events" onClick={() => { setFilter('all'); setQuery('') }}>
+						<span className="brand-mark"><TicketIcon /></span>
+						<span>DROP<span className="brand-dot">.</span></span>
+					</button>
+
+					<label className="search-box">
+						<SearchIcon />
+						<input
+							value={query}
+							onChange={(event) => setQuery(event.target.value)}
+							placeholder="Search drops"
+							aria-label="Search events"
+						/>
+					</label>
+
+					{token ? (
+						<button className="user-pill" type="button" onClick={signOut} title="Sign out">
+							<span className="avatar">{userName.slice(0, 2).toUpperCase()}</span>
+							<span>{userName}</span>
+							<span className="status-dot" />
+						</button>
+					) : (
+						<button className="sign-in" type="button" onClick={() => setAuthOpen(true)}>Sign in</button>
+					)}
+				</div>
+			</header>
+
+			<main>
+				<section className="hero-section">
+					<div className="hero-copy">
+						<div className="eyebrow"><span /> LIVE DROPS</div>
+						<h1>Catch the moment.<br /><em>Keep the ticket.</em></h1>
+					</div>
+					<div className="ticket-stub" aria-hidden="true">
+						<div className="stub-top"><span>DROP / 2026</span><span>ENTRY</span></div>
+						<div className="stub-code">NOVA</div>
+						<div className="stub-bottom"><span>ADMIT ONE</span><span>001</span></div>
+					</div>
+				</section>
+
+				<section className="catalog">
+					<div className="catalog-heading">
+						<div>
+							<p className="section-kicker">Now on sale</p>
+							<h2>Upcoming drops</h2>
+						</div>
+						<div className="filter-row" aria-label="Filter events">
+							{([
+								['all', 'All'],
+								['available', 'Available'],
+								['selling', 'Selling fast'],
+								['sold', 'Sold out'],
+							] as const).map(([value, label]) => (
+								<button
+									key={value}
+									type="button"
+									className={filter === value ? 'active' : ''}
+									onClick={() => setFilter(value)}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+					</div>
+
+					<div className="event-grid">
+						{filteredEvents.map((event, index) => {
+							const statusInfo = seatStatus(event.seats_available)
+							return (
+								<article className="event-card" key={event.id} style={{ '--delay': `${index * 55}ms` } as CSSProperties}>
+									<div className="card-top">
+										<span className="event-code">{event.event_code}</span>
+										<span className={`seat-badge ${statusInfo.className}`}>
+											<i /> {statusInfo.label}
+										</span>
+									</div>
+									<div className="card-date">
+										<span>{new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(event.starts_at)).toUpperCase()}</span>
+										<strong>{new Intl.DateTimeFormat('en-US', { day: '2-digit', timeZone: 'UTC' }).format(new Date(event.starts_at))}</strong>
+									</div>
+									<h3>{event.title}</h3>
+									<p className="event-description">{event.description}</p>
+									<div className="card-meta">
+										<time dateTime={event.starts_at}>{formatDate(event.starts_at)}</time>
+										<span>{event.seats_available} seats left</span>
+									</div>
+									<div className="card-footer">
+										<div>
+											<span>From</span>
+											<strong>{money.format(Number(event.ticket_price))}</strong>
+										</div>
+										<button
+											type="button"
+											onClick={() => openDrawer(event)}
+											disabled={event.seats_available === 0}
+										>
+											{event.seats_available === 0 ? 'Sold out' : 'Get tickets'}
+											{event.seats_available !== 0 && <span>↗</span>}
+										</button>
+									</div>
+								</article>
+							)
+						})}
+					</div>
+
+					{filteredEvents.length === 0 && (
+						<div className="empty-state">
+							<span>NO DROP FOUND</span>
+							<h3>Nothing matches that search.</h3>
+							<button type="button" onClick={() => { setQuery(''); setFilter('all') }}>Clear filters</button>
+						</div>
+					)}
+				</section>
+			</main>
+
+			{selected && (
+				<div className="drawer-layer" role="presentation">
+					<button className="drawer-backdrop" type="button" aria-label="Close booking panel" onClick={closeDrawer} />
+					<aside className="booking-drawer" aria-label="Booking panel">
+						<div className="drawer-header">
+							<div>
+								<span className="drawer-kicker">Secure checkout</span>
+								<h2>{selected.title}</h2>
+							</div>
+							<button className="icon-button" type="button" aria-label="Close" onClick={closeDrawer}><CloseIcon /></button>
+						</div>
+
+						<div className="drawer-event-line">
+							<span>{selected.event_code}</span>
+							<time>{formatDate(selected.starts_at)}</time>
+						</div>
+
+						<div className="quantity-panel">
+							<div>
+								<span className="field-label">Tickets</span>
+								<small>{selected.seats_available} available</small>
+							</div>
+							<div className="stepper">
+								<button type="button" aria-label="Remove ticket" onClick={() => setTickets((count) => Math.max(1, count - 1))} disabled={tickets <= 1}>−</button>
+								<output aria-live="polite">{tickets}</output>
+								<button type="button" aria-label="Add ticket" onClick={() => setTickets((count) => Math.min(selected.seats_available, count + 1))} disabled={tickets >= selected.seats_available}>+</button>
+							</div>
+						</div>
+
+						<div className="subtotal">
+							<span>Subtotal</span>
+							<strong>{money.format(Number(selected.ticket_price) * tickets)}</strong>
+						</div>
+
+						{drawerStatus !== 'idle' && (
+							<div className={`drawer-message ${drawerStatus}`} role="status">
+								{drawerStatus === 'success' && <span className="message-icon">✓</span>}
+								{drawerStatus === 'conflict' && <span className="message-icon">!</span>}
+								{drawerStatus === 'unauthenticated' && <span className="message-icon">→</span>}
+								{drawerStatus === 'validation' && <span className="message-icon">!</span>}
+								<p>{message}</p>
+								{drawerStatus === 'conflict' && <button type="button" onClick={refreshEvent}>Refresh seats</button>}
+							</div>
+						)}
+
+						<button
+							className="primary-book"
+							type="button"
+							onClick={handleBooking}
+							disabled={drawerStatus === 'loading' || selected.seats_available === 0}
+						>
+							<span>{selected.seats_available === 0 ? 'Sold out' : drawerStatus === 'loading' ? 'Reserving…' : 'Reserve tickets'}</span>
+							{selected.seats_available > 0 && <strong>{money.format(Number(selected.ticket_price) * tickets)}</strong>}
+						</button>
+					</aside>
+				</div>
+			)}
+
+			{authOpen && (
+				<div className="modal-layer" role="presentation">
+					<button className="modal-backdrop" type="button" aria-label="Close sign in" onClick={() => setAuthOpen(false)} />
+					<section className="auth-modal" role="dialog" aria-modal="true" aria-label="Sign in">
+						<button className="icon-button modal-close" type="button" aria-label="Close" onClick={() => setAuthOpen(false)}><CloseIcon /></button>
+						<span className="drawer-kicker">Member access</span>
+						<h2>Welcome back.</h2>
+						<p>Sign in to reserve tickets and keep your drops in one place.</p>
+						<form onSubmit={handleSignIn}>
+							<label>
+								<span>Email</span>
+								<input name="email" type="email" placeholder="you@example.com" required />
+							</label>
+							<label>
+								<span>Password</span>
+								<input name="password" type="password" placeholder="••••••••" required />
+							</label>
+							{authError && <div className="auth-error">{authError}</div>}
+							<button type="submit">Sign in <span>→</span></button>
+						</form>
+					</section>
+				</div>
+			)}
+		</div>
+	)
 }
 
 export default App
