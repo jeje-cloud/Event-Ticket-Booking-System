@@ -56,3 +56,20 @@ export type ApiErrorPayload = {
     message: string
   }
 }
+
+export type EventCreateRequest = {
+  event_code: string
+  title: string
+  description: string | null
+  starts_at: string
+  seats_available: number
+  ticket_price: string
+}
+
+export type EventUpdateRequest = EventCreateRequest & {
+  seats_available: number
+}
+
+export type AddSeatsRequest = {
+  seats: number
+}

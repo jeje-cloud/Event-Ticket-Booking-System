@@ -1,8 +1,11 @@
 import type {
   ApiErrorPayload,
+  AddSeatsRequest,
   BookingRequest,
   BookingResponse,
+  EventCreateRequest,
   EventItem,
+  EventUpdateRequest,
   LoginRequest,
   LoginResponse,
   RegisterRequest,
@@ -81,4 +84,61 @@ export async function bookTickets(
     body: JSON.stringify(request),
   })
   return parseResponse<BookingResponse>(response)
+}
+
+export async function createEvent(
+  request: EventCreateRequest,
+  token: string,
+): Promise<EventItem> {
+  const response = await fetch(`${API_BASE}/events`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(request),
+  })
+  return parseResponse<EventItem>(response)
+}
+
+export async function updateEvent(
+  eventId: number,
+  request: EventUpdateRequest,
+  token: string,
+): Promise<EventItem> {
+  const response = await fetch(`${API_BASE}/events/${eventId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(request),
+  })
+  return parseResponse<EventItem>(response)
+}
+
+export async function addSeats(
+  eventId: number,
+  request: AddSeatsRequest,
+  token: string,
+): Promise<EventItem> {
+  const response = await fetch(`${API_BASE}/events/${eventId}/add-seats`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(request),
+  })
+  return parseResponse<EventItem>(response)
+}
+
+export async function deleteEvent(eventId: number, token: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/events/${eventId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  await parseResponse<void>(response)
 }
