@@ -49,3 +49,4 @@ async function toApiError(response: Response): Promise<Error & { status: number;
 }
 
 export type SessionUser = User
+export * from './api/client'

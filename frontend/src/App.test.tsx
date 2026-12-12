@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { getEvents } from './api/client'
+import { getEvents, getEvent, login, register, bookTickets } from './api/client'
 
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
@@ -22,16 +22,13 @@ const event = {
   ticket_price: '25.50',
 }
 
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
 beforeEach(() => {
   localStorage.clear()
-  vi.mocked(getEvents).mockResolvedValue([event])
+  vi.mocked(getEvents).mockReset().mockResolvedValue([event])
+  vi.mocked(getEvent).mockReset().mockResolvedValue(event)
+  vi.mocked(login).mockReset()
+  vi.mocked(register).mockReset()
+  vi.mocked(bookTickets).mockReset()
 })
 
 afterEach(() => {
@@ -60,31 +57,19 @@ describe('event ticket UI', () => {
 
     expect(screen.getAllByText('$25.50').length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Add ticket' }))
-    expect(screen.getByText('$51.00')).toBeInTheDocument()
+    expect(screen.getAllByText('$51.00').length).toBeGreaterThan(0)
   })
 
   it('submits an authenticated booking and updates the live seat count', async () => {
     localStorage.setItem('drop_access_token', 'test-token')
     localStorage.setItem('drop_user_name', 'testuser')
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (url.endsWith('/events') && (!init || init.method !== 'POST')) {
-        return jsonResponse(200, [event])
-      }
-      if (url.endsWith(`/events/${event.id}/bookings`) && init?.method === 'POST') {
-        expect(init.headers).toMatchObject({ Authorization: 'Bearer test-token' })
-        expect(JSON.parse(String(init.body))).toEqual({ tickets: 2 })
-        return jsonResponse(201, {
-          id: 7,
-          user_id: 3,
-          event_id: event.id,
-          tickets: 2,
-          total_price: '51.00',
-        })
-      }
-      return jsonResponse(404, { error: { code: 'not_found', message: 'Missing' } })
+    vi.mocked(bookTickets).mockResolvedValue({
+      id: 7,
+      user_id: 3,
+      event_id: event.id,
+      tickets: 2,
+      total_price: '51.00',
     })
-    vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
 
     render(<App />)
@@ -96,18 +81,15 @@ describe('event ticket UI', () => {
     await waitFor(() => {
       expect(screen.getByText(/2 tickets confirmed/i)).toBeInTheDocument()
     })
+    expect(vi.mocked(bookTickets)).toHaveBeenCalledWith(event.id, { tickets: 2 }, 'test-token')
     expect(screen.getByText('4 seats left')).toBeInTheDocument()
   })
 
   it('shows the sign-in prompt for a 401 response', async () => {
     localStorage.setItem('drop_access_token', 'expired-token')
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (url.endsWith('/events') && init?.method !== 'POST') {
-        return jsonResponse(200, [event])
-      }
-      return jsonResponse(401, { error: { code: 'unauthorized', message: 'Valid bearer authentication is required.' } })
-    }))
+    vi.mocked(bookTickets).mockRejectedValue(
+      Object.assign(new Error('Valid bearer authentication is required.'), { status: 401 }),
+    )
     const user = userEvent.setup()
 
     render(<App />)
@@ -120,17 +102,9 @@ describe('event ticket UI', () => {
 
   it('shows a refreshable seat-conflict state for 409 and validation feedback for 422', async () => {
     localStorage.setItem('drop_access_token', 'test-token')
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (url.endsWith('/events') && init?.method !== 'POST') {
-        return jsonResponse(200, [event])
-      }
-      if (url.includes('/bookings')) {
-        return jsonResponse(409, { error: { code: 'insufficient_seats', message: 'Not enough seats are available.' } })
-      }
-      return jsonResponse(422, { error: { code: 'validation_error', message: 'Request data is invalid.' } })
-    })
-    vi.stubGlobal('fetch', fetchMock)
+    vi.mocked(bookTickets).mockRejectedValueOnce(
+      Object.assign(new Error('Those seats were just taken.'), { status: 409 }),
+    )
     const user = userEvent.setup()
 
     render(<App />)
@@ -141,13 +115,9 @@ describe('event ticket UI', () => {
     expect(await screen.findByText(/seats were just taken/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh seats' })).toBeInTheDocument()
 
-    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.includes('/bookings')) {
-        return jsonResponse(422, { error: { code: 'validation_error', message: 'Request data is invalid.' } })
-      }
-      return jsonResponse(200, [event])
-    })
+    vi.mocked(bookTickets).mockRejectedValueOnce(
+      Object.assign(new Error('Request data is invalid.'), { status: 422 }),
+    )
     await user.click(screen.getByRole('button', { name: /reserve tickets/i }))
     expect(await screen.findByText('Request data is invalid.')).toBeInTheDocument()
   })

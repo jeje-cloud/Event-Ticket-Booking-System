@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { bookTickets, getCurrentEvent, getEvents, login } from './api'
-import type { EventItem } from './types'
+import { bookTickets, getEvent, getEvents, login, register } from './api/client'
+import type { EventItem } from './types/api'
 import './drop.css'
 
 const fallbackEvents: EventItem[] = [
@@ -63,6 +63,15 @@ const fallbackEvents: EventItem[] = [
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
+function priceCents(price: string): number {
+	const [whole = '0', fraction = ''] = price.trim().split('.')
+	return Number.parseInt(whole, 10) * 100 + Number.parseInt((fraction + '00').slice(0, 2), 10)
+}
+
+function formatCents(cents: number): string {
+	return money.format(cents / 100)
+}
+
 function SearchIcon() {
 	return (
 		<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -120,6 +129,7 @@ function App() {
 	const [token, setToken] = useState(() => localStorage.getItem('drop_access_token') ?? '')
 	const [userName, setUserName] = useState(() => localStorage.getItem('drop_user_name') ?? '')
 	const [authOpen, setAuthOpen] = useState(false)
+	const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
 	const [authError, setAuthError] = useState('')
 
 	useEffect(() => {
@@ -163,7 +173,7 @@ function App() {
 		setDrawerStatus('loading')
 		setMessage('Checking live inventory…')
 		try {
-			const updated = await getCurrentEvent(selected.id)
+			const updated = await getEvent(selected.id)
 			setSelected(updated)
 			setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
 			setTickets((current) => Math.min(Math.max(current, 1), Math.max(updated.seats_available, 1)))
@@ -198,13 +208,13 @@ function App() {
 		setDrawerStatus('loading')
 		setMessage('Locking seats…')
 		try {
-			const booking = await bookTickets(selected.id, tickets, token)
+			const booking = await bookTickets(selected.id, { tickets }, token)
 			const remaining = Math.max(selected.seats_available - tickets, 0)
 			const updated = { ...selected, seats_available: remaining }
 			setSelected(updated)
 			setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
 			setDrawerStatus('success')
-			setMessage(`${booking.tickets} ticket${booking.tickets === 1 ? '' : 's'} confirmed · ${money.format(Number(booking.total_price))}`)
+			setMessage(`${booking.tickets} ticket${booking.tickets === 1 ? '' : 's'} confirmed · ${formatCents(priceCents(booking.total_price))}`)
 		} catch (error) {
 			const status = (error as Error & { status?: number }).status
 			if (status === 401) {
@@ -231,14 +241,18 @@ function App() {
 		const email = String(form.get('email') ?? '')
 		const password = String(form.get('password') ?? '')
 		try {
-			const result = await login(email, password)
+			if (authMode === 'register') {
+				const name = String(form.get('name') ?? '')
+				await register({ email, password, name })
+			}
+			const result = await login({ email, password })
 			localStorage.setItem('drop_access_token', result.access_token)
 			localStorage.setItem('drop_user_name', email.split('@')[0])
 			setToken(result.access_token)
 			setUserName(email.split('@')[0])
 			setAuthOpen(false)
 		} catch (error) {
-			setAuthError(error instanceof Error ? error.message : 'Sign in failed')
+			setAuthError(error instanceof Error ? error.message : 'Authentication failed')
 		}
 	}
 
@@ -342,7 +356,7 @@ function App() {
 									<div className="card-footer">
 										<div>
 											<span>From</span>
-											<strong>{money.format(Number(event.ticket_price))}</strong>
+											<strong>{formatCents(priceCents(event.ticket_price))}</strong>
 										</div>
 										<button
 											type="button"
@@ -399,7 +413,7 @@ function App() {
 
 						<div className="subtotal">
 							<span>Subtotal</span>
-							<strong>{money.format(Number(selected.ticket_price) * tickets)}</strong>
+							<strong>{formatCents(priceCents(selected.ticket_price) * tickets)}</strong>
 						</div>
 
 						{drawerStatus !== 'idle' && (
@@ -420,7 +434,7 @@ function App() {
 							disabled={drawerStatus === 'loading' || selected.seats_available === 0}
 						>
 							<span>{selected.seats_available === 0 ? 'Sold out' : drawerStatus === 'loading' ? 'Reserving…' : 'Reserve tickets'}</span>
-							{selected.seats_available > 0 && <strong>{money.format(Number(selected.ticket_price) * tickets)}</strong>}
+							{selected.seats_available > 0 && <strong>{formatCents(priceCents(selected.ticket_price) * tickets)}</strong>}
 						</button>
 					</aside>
 				</div>
@@ -432,7 +446,7 @@ function App() {
 					<section className="auth-modal" role="dialog" aria-modal="true" aria-label="Sign in">
 						<button className="icon-button modal-close" type="button" aria-label="Close" onClick={() => setAuthOpen(false)}><CloseIcon /></button>
 						<span className="drawer-kicker">Member access</span>
-						<h2>Welcome back.</h2>
+						<h2>{authMode === 'register' ? 'Join the drop.' : 'Welcome back.'}</h2>
 						<p>Sign in to reserve tickets and keep your drops in one place.</p>
 						<form onSubmit={handleSignIn}>
 							<label>
@@ -443,9 +457,22 @@ function App() {
 								<span>Password</span>
 								<input name="password" type="password" placeholder="••••••••" required />
 							</label>
+							{authMode === 'register' && (
+								<label>
+									<span>Full name</span>
+									<input name="name" type="text" placeholder="John Doe" required />
+								</label>
+							)}
 							{authError && <div className="auth-error">{authError}</div>}
-							<button type="submit">Sign in <span>→</span></button>
+							<button type="submit">{authMode === 'register' ? 'Sign up' : 'Sign in'} <span>→</span></button>
 						</form>
+						<div className="auth-modal-footer">
+							{authMode === 'register' ? (
+								<p>Already have an account? <button type="button" onClick={() => setAuthMode('login')}>Sign in</button></p>
+							) : (
+								<p>New here? <button type="button" onClick={() => setAuthMode('register')}>Create an account</button></p>
+							)}
+						</div>
 					</section>
 				</div>
 			)}

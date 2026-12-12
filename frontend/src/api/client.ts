@@ -12,12 +12,13 @@ import type {
 const API_BASE = '/api'
 
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-    public readonly payload?: ApiErrorPayload,
-  ) {
+  readonly status: number
+  readonly payload?: ApiErrorPayload
+
+  constructor(message: string, status: number, payload?: ApiErrorPayload) {
     super(message)
+    this.status = status
+    this.payload = payload
   }
 }
 

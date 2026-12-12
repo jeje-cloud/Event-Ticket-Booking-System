@@ -135,6 +135,9 @@ main { max-width: 1320px; margin: 0 auto; }
 .auth-modal input { height: 46px; border: 1px solid var(--line); border-radius: 7px; background: #0d0d11; color: var(--text); padding: 0 12px; outline: 0; }
 .auth-modal input:focus { border-color: #77708c; }
 .auth-modal form > button { height: 48px; margin-top: 4px; border: 0; border-radius: 7px; background: var(--violet); color: #100d18; font-weight: 850; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; }
+.auth-modal-footer { margin-top: 14px; text-align: center; }
+.auth-modal-footer p { color: var(--muted); font-size: 12px; }
+.auth-modal-footer button { border: 0; background: transparent; color: var(--violet-bright); padding: 0; font-weight: 800; }
 .auth-error { border: 1px solid rgba(255,128,102,.35); border-radius: 7px; background: rgba(255,128,102,.08); color: #ffc3b5; padding: 10px; font-size: 12px; }
 
 @media (max-width: 960px) {
