@@ -7,11 +7,12 @@ import {
 	deleteEvent,
 	getEvent,
 	getEvents,
+	getMyBookings,
 	login,
 	register,
 	updateEvent,
 } from './api/client'
-import type { EventItem } from './types/api'
+import type { EventItem, MyBooking } from './types/api'
 import './drop.css'
 import { clearSession, getStoredRole, getStoredToken, getStoredUserName, storeSession } from './utils/auth'
 import { getApiMessage, getApiStatus } from './utils/api'
@@ -138,10 +139,16 @@ function App() {
 	const [adminEvent, setAdminEvent] = useState<EventItem | null>(null)
 	const [adminError, setAdminError] = useState('')
 	const [adminBusy, setAdminBusy] = useState(false)
+	const [myBookingsOpen, setMyBookingsOpen] = useState(false)
+	const [myBookings, setMyBookings] = useState<MyBooking[]>([])
+	const [myBookingsLoading, setMyBookingsLoading] = useState(false)
+	const [myBookingsError, setMyBookingsError] = useState('')
 
 	useEffect(() => {
-		getEvents()
-			.then(setEvents)
+		Promise.resolve(getEvents())
+			.then((items) => {
+				if (Array.isArray(items)) setEvents(items)
+			})
 			.catch(() => {
 				// The fallback data keeps the showcase usable while the API is offline.
 			})
@@ -222,6 +229,7 @@ function App() {
 			setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
 			setDrawerStatus('success')
 			setMessage(`${booking.tickets} ticket${booking.tickets === 1 ? '' : 's'} confirmed · ${formatCents(priceCents(booking.total_price))}`)
+			await refreshMyBookings()
 		} catch (error) {
 			const status = getApiStatus(error)
 			if (status === 401) {
@@ -358,6 +366,55 @@ function App() {
 		}
 	}
 
+	async function openMyBookings() {
+		setMyBookingsOpen(true)
+		setMyBookingsError('')
+		if (!token) {
+			setMyBookings([])
+			setMyBookingsError('Sign in to view your bookings.')
+			return
+		}
+
+		setMyBookingsLoading(true)
+		try {
+			const bookings = await getMyBookings(token)
+			setMyBookings(Array.isArray(bookings) ? bookings : [])
+		} catch (error) {
+			if (getApiStatus(error) === 401) {
+				clearSession()
+				setToken('')
+				setUserName('')
+				setRole(null)
+				setMyBookingsError('Sign in to view your bookings.')
+			} else {
+				setMyBookingsError(getApiMessage(error, 'Bookings could not be loaded.'))
+			}
+			setMyBookings([])
+		} finally {
+			setMyBookingsLoading(false)
+		}
+	}
+
+	async function refreshMyBookings() {
+		if (!token) return
+		try {
+			const bookings = await getMyBookings(token)
+			if (Array.isArray(bookings)) setMyBookings(bookings)
+		} catch (error) {
+			if (getApiStatus(error) === 401) {
+				clearSession()
+				setToken('')
+				setUserName('')
+				setRole(null)
+			}
+		}
+	}
+
+	function closeMyBookings() {
+		setMyBookingsOpen(false)
+		setMyBookingsError('')
+	}
+
 	return (
 		<div className="app-shell">
 			<header className="topbar">
@@ -377,6 +434,7 @@ function App() {
 						/>
 					</label>
 
+					<button className="my-bookings-button" type="button" onClick={openMyBookings}>My bookings</button>
 					{token ? (
 						<button className="user-pill" type="button" onClick={signOut} title="Sign out">
 							<span className="avatar">{userName.slice(0, 2).toUpperCase()}</span>
@@ -643,6 +701,47 @@ function App() {
 							</div>
 						</form>
 						{adminBusy && <div className="admin-busy">Processing…</div>}
+					</section>
+				</div>
+			)}
+
+			{myBookingsOpen && (
+				<div className="modal-layer" role="presentation">
+					<button className="modal-backdrop" type="button" aria-label="Dismiss my bookings" onClick={closeMyBookings} />
+					<section className="bookings-modal" role="dialog" aria-modal="true" aria-label="My bookings">
+						<button className="icon-button modal-close" type="button" aria-label="Close" onClick={closeMyBookings}><CloseIcon /></button>
+						<span className="drawer-kicker">My bookings</span>
+						<h2>Your reserved tickets</h2>
+
+						{myBookingsLoading && <div className="loading-spinner" aria-hidden="true" />}
+
+						{myBookingsError && <div className="auth-error">{myBookingsError}</div>}
+
+						{myBookings.length === 0 && !myBookingsLoading && (
+							<div className="empty-state">
+								<span>NO BOOKINGS YET</span>
+								<h3>You haven't reserved any tickets yet.</h3>
+								<button type="button" onClick={closeMyBookings}>Back to events</button>
+							</div>
+						)}
+
+						{myBookings.length > 0 && (
+							<ul className="bookings-list">
+								{myBookings.map((booking) => (
+									<li className="booking-item" key={booking.id}>
+										<div className="item-details">
+											<span className="event-code">{booking.event.event_code}</span>
+											<h3>{booking.event.title}</h3>
+											<div className="item-meta">
+												<time dateTime={booking.event.starts_at}>{formatDate(booking.event.starts_at)}</time>
+												<span>{booking.tickets} ticket{booking.tickets === 1 ? '' : 's'}</span>
+											</div>
+										</div>
+										<strong className="booking-total">{formatCents(priceCents(booking.total_price))}</strong>
+									</li>
+								))}
+							</ul>
+						)}
 					</section>
 				</div>
 			)}

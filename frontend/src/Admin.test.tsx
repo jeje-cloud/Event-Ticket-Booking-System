@@ -20,6 +20,7 @@ vi.mock('./api/client', () => ({
   updateEvent: vi.fn(),
   addSeats: vi.fn(),
   deleteEvent: vi.fn(),
+  getMyBookings: vi.fn(),
 }))
 
 const event = {

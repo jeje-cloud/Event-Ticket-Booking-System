@@ -20,7 +20,7 @@ svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 
 .app-shell { min-height: 100svh; background: radial-gradient(circle at 78% 2%, rgba(155, 135, 245, .08), transparent 24rem), var(--ink); }
 .topbar { position: sticky; top: 0; z-index: 30; height: 72px; border-bottom: 1px solid var(--line); background: rgba(9, 9, 11, .92); backdrop-filter: blur(18px); }
-.topbar-inner { max-width: 1320px; height: 100%; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 180px minmax(220px, 480px) 180px; justify-content: space-between; align-items: center; gap: 20px; }
+.topbar-inner { max-width: 1320px; height: 100%; margin: 0 auto; padding: 0 32px; display: grid; grid-template-columns: 180px minmax(220px, 480px) 110px 180px; justify-content: space-between; align-items: center; gap: 20px; }
 .brand { border: 0; background: transparent; color: var(--text); display: flex; align-items: center; gap: 10px; padding: 0; font-size: 21px; font-weight: 800; letter-spacing: -.03em; }
 .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #48434f; background: #17151c; transform: rotate(-4deg); }
 .brand-mark svg { width: 17px; }
@@ -159,47 +159,15 @@ main { max-width: 1320px; margin: 0 auto; }
 .modal-buttons .danger { border: 1px solid rgba(255,128,102,.38); background: transparent; color: #ffc3b5; }
 .admin-busy { margin-top: 10px; color: var(--muted); font-size: 12px; }
 
+.my-bookings-button { height: 40px; border: 1px solid var(--line); border-radius: 999px; background: #15151b; color: var(--text); padding: 0 12px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.my-bookings-button:hover { border-color: #48454f; }
 @media (max-width: 960px) {
-  .topbar-inner { grid-template-columns: 150px minmax(180px, 1fr) 150px; }
-  .hero-section { grid-template-columns: 1fr 280px; }
-  .ticket-stub { width: 260px; }
-  .event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar-inner { grid-template-columns: 150px minmax(180px, 1fr) 100px 150px; }
 }
-
 @media (max-width: 680px) {
-  .topbar { height: 64px; }
-  .topbar-inner { grid-template-columns: 44px minmax(0, 1fr) 44px; padding: 0 16px; gap: 8px; }
-  .brand { font-size: 0; }
-  .brand-mark { width: 40px; height: 40px; }
-  .search-box { height: 40px; }
-  .sign-in { width: 40px; height: 40px; padding: 0; font-size: 0; }
-  .sign-in::before { content: '→'; font-size: 16px; }
-  .user-pill { width: 40px; height: 40px; padding: 4px; }
-  .user-pill > span:not(.avatar) { display: none; }
-  .avatar { width: 30px; height: 30px; }
-  .hero-section { min-height: 240px; margin: 0 16px; grid-template-columns: 1fr 110px; }
-  .hero-copy { padding: 36px 0; }
-  .hero-copy h1 { font-size: clamp(43px, 14vw, 62px); }
-  .ticket-stub { width: 150px; height: 112px; transform: rotate(7deg) translateX(28px); }
-  .stub-top, .stub-bottom { padding: 11px 12px; font-size: 7px; }
-  .stub-code { height: 66px; font-size: 32px; }
-  .catalog { padding: 24px 16px 60px; }
-  .catalog-heading { align-items: start; flex-direction: column; gap: 16px; }
-  .filter-row { width: 100%; overflow-x: auto; padding-bottom: 3px; }
-  .filter-row button { flex: 0 0 auto; }
-  .event-grid { grid-template-columns: 1fr; }
-  .event-card { min-height: 320px; }
-  .booking-drawer { top: auto; bottom: 0; left: 0; width: 100%; height: min(82svh, 620px); border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); animation-name: sheet-in; }
-  @keyframes sheet-in { from { transform: translateY(100%); } }
-  .drawer-header h2 { font-size: 24px; }
-  .drawer-event-line { margin-top: 16px; }
-  .quantity-panel { height: 82px; }
-  .subtotal { padding: 16px 0; }
-}
-
-@media (max-width: 390px) {
-  .hero-section { grid-template-columns: 1fr 70px; }
-  .ticket-stub { width: 120px; transform: rotate(7deg) translateX(38px); }
-  .stub-code { font-size: 27px; }
-  .drawer-event-line time { max-width: 150px; }
+  .topbar-inner { grid-template-columns: 44px minmax(0, 1fr) 44px 44px; }
+  .my-bookings-button { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 0; }
+  .my-bookings-button::before { content: '▦'; font-size: 15px; }
+  .bookings-modal { width: calc(100% - 24px); max-height: calc(100svh - 24px); padding: 22px 16px; }
+  .booking-item { align-items: start; }
 }
