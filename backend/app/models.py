@@ -59,6 +59,7 @@ class Booking(Base):
         ForeignKey("events.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     tickets: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )

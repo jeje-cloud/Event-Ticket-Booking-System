@@ -89,3 +89,17 @@ class EventResponse(BaseModel):
     starts_at: datetime
     seats_available: int
     ticket_price: Decimal
+
+
+class BookingRequest(BaseModel):
+    tickets: int = Field(gt=0)
+
+
+class BookingResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    event_id: int
+    tickets: int
+    total_price: Decimal

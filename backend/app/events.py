@@ -2,11 +2,19 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from decimal import Decimal
 
-from app.auth import require_admin
+from app.auth import get_current_user, require_admin
 from app.database import get_db
 from app.models import Booking, Event, User
-from app.schemas import AddSeatsRequest, EventCreate, EventResponse, EventUpdate
+from app.schemas import (
+    AddSeatsRequest,
+    BookingRequest,
+    BookingResponse,
+    EventCreate,
+    EventResponse,
+    EventUpdate,
+)
 
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -124,3 +132,37 @@ def delete_event(
     session.delete(event)
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{event_id}/bookings", response_model=BookingResponse, status_code=status.HTTP_201_CREATED)
+def create_booking(
+    event_id: int,
+    payload: BookingRequest,
+    session: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Booking:
+    event = session.scalar(
+        select(Event).where(Event.id == event_id).with_for_update()
+    )
+    if event is None:
+        raise _not_found()
+
+    if payload.tickets > event.seats_available:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "insufficient_seats", "message": "Not enough seats are available."},
+        )
+
+    total_price = (event.ticket_price * payload.tickets).quantize(Decimal("0.01"))
+    event.seats_available -= payload.tickets
+    booking = Booking(
+        user_id=user.id,
+        event_id=event.id,
+        tickets=payload.tickets,
+        total_price=total_price,
+    )
+    session.add(booking)
+    session.commit()
+    session.refresh(booking)
+    return booking
