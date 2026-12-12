@@ -103,3 +103,19 @@ class BookingResponse(BaseModel):
     event_id: int
     tickets: int
     total_price: Decimal
+
+
+class BookingEventInfo(BaseModel):
+    id: int
+    event_code: str
+    title: str
+    starts_at: datetime
+
+
+class MyBookingResponse(BaseModel):
+    id: int
+    user_id: int
+    event_id: int
+    tickets: int
+    total_price: Decimal
+    event: BookingEventInfo

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { getEvents, getEvent, login, register, bookTickets } from './api/client'
+import { getEvents, getEvent, login, register, bookTickets, getMyBookings } from './api/client'
 
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
@@ -10,6 +10,7 @@ vi.mock('./api/client', () => ({
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
+  getMyBookings: vi.fn(),
 }))
 
 const event = {
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.mocked(login).mockReset()
   vi.mocked(register).mockReset()
   vi.mocked(bookTickets).mockReset()
+  vi.mocked(getMyBookings).mockReset()
 })
 
 afterEach(() => {

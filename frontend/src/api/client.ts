@@ -10,6 +10,7 @@ import type {
   LoginResponse,
   RegisterRequest,
   RegisterResponse,
+  MyBooking,
 } from '../types/api'
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
@@ -141,4 +142,13 @@ export async function deleteEvent(eventId: number, token: string): Promise<void>
     },
   })
   await parseResponse<void>(response)
+}
+
+export async function getMyBookings(token: string): Promise<MyBooking[]> {
+  const response = await fetch(`${API_BASE}/users/me/bookings`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  return parseResponse<MyBooking[]>(response)
 }

@@ -73,3 +73,19 @@ export type EventUpdateRequest = EventCreateRequest & {
 export type AddSeatsRequest = {
   seats: number
 }
+
+export type MyBookingEventInfo = {
+  id: number
+  event_code: string
+  title: string
+  starts_at: string
+}
+
+export type MyBooking = {
+  id: number
+  user_id: number
+  event_id: number
+  tickets: number
+  total_price: string
+  event: MyBookingEventInfo
+}
