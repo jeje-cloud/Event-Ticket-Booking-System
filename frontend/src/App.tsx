@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { bookTickets, getEvent, getEvents, login, register } from './api/client'
+import {
+	addSeats,
+	bookTickets,
+	createEvent,
+	deleteEvent,
+	getEvent,
+	getEvents,
+	login,
+	register,
+	updateEvent,
+} from './api/client'
 import type { EventItem } from './types/api'
 import './drop.css'
-import { clearSession, getStoredToken, getStoredUserName, storeSession } from './utils/auth'
+import { clearSession, getStoredRole, getStoredToken, getStoredUserName, storeSession } from './utils/auth'
 import { getApiMessage, getApiStatus } from './utils/api'
 import { formatCents, priceCents } from './utils/money'
 
@@ -120,9 +130,14 @@ function App() {
 	const [message, setMessage] = useState('')
 	const [token, setToken] = useState(() => getStoredToken())
 	const [userName, setUserName] = useState(() => getStoredUserName())
+	const [role, setRole] = useState<'user' | 'admin' | null>(() => getStoredRole())
 	const [authOpen, setAuthOpen] = useState(false)
 	const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
 	const [authError, setAuthError] = useState('')
+	const [adminMode, setAdminMode] = useState<'create' | 'edit' | 'add-seats' | null>(null)
+	const [adminEvent, setAdminEvent] = useState<EventItem | null>(null)
+	const [adminError, setAdminError] = useState('')
+	const [adminBusy, setAdminBusy] = useState(false)
 
 	useEffect(() => {
 		getEvents()
@@ -241,9 +256,10 @@ function App() {
 				await register({ email, password, name })
 			}
 			const result = await login({ email, password })
-			const userName = storeSession(result.access_token, email)
+			const userName = storeSession(result.access_token, email, authMode === 'register' ? 'user' : 'user')
 			setToken(result.access_token)
 			setUserName(userName)
+			setRole('user')
 			setAuthOpen(false)
 		} catch (error) {
 			setAuthError(error instanceof Error ? error.message : 'Authentication failed')
@@ -254,6 +270,92 @@ function App() {
 		clearSession()
 		setToken('')
 		setUserName('')
+		setRole(null)
+	}
+
+	function openAdmin(mode: 'create' | 'edit' | 'add-seats', event: EventItem | null = null) {
+		setAdminMode(mode)
+		setAdminEvent(event)
+		setAdminError('')
+	}
+
+	function closeAdmin() {
+		setAdminMode(null)
+		setAdminEvent(null)
+		setAdminError('')
+		setAdminBusy(false)
+	}
+
+	function adminErrorMessage(error: unknown, fallback: string) {
+		const status = getApiStatus(error)
+		if (status === 403) return 'Administrator access is required.'
+		if (status === 404) return 'Event was not found.'
+		if (status === 409) return getApiMessage(error, 'The event conflicts with existing data.')
+		if (status === 422) return getApiMessage(error, 'Request data is invalid.')
+		return getApiMessage(error, fallback)
+	}
+
+	async function handleAdminSubmit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault()
+		if (!token) {
+			setAdminError('Sign in as an administrator.')
+			return
+		}
+
+		const form = new FormData(event.currentTarget)
+		setAdminBusy(true)
+		setAdminError('')
+
+		try {
+			if (adminMode === 'create') {
+				const startsAt = String(form.get('starts_at') ?? '')
+				const created = await createEvent({
+					event_code: String(form.get('event_code') ?? '').trim().toUpperCase(),
+					title: String(form.get('title') ?? '').trim(),
+					description: String(form.get('description') ?? '').trim() || null,
+					starts_at: startsAt.endsWith('Z') || startsAt.includes('+') ? new Date(startsAt).toISOString() : `${startsAt}:00Z`,
+					seats_available: Number(form.get('seats_available') ?? 0),
+					ticket_price: String(form.get('ticket_price') ?? ''),
+				}, token)
+				setEvents((current) => [created, ...current])
+				closeAdmin()
+			} else if (adminMode === 'edit' && adminEvent) {
+				const startsAt = String(form.get('starts_at') ?? adminEvent.starts_at)
+				const updated = await updateEvent(adminEvent.id, {
+					event_code: String(form.get('event_code') ?? adminEvent.event_code).trim().toUpperCase(),
+					title: String(form.get('title') ?? adminEvent.title).trim(),
+					description: String(form.get('description') ?? adminEvent.description ?? '').trim() || null,
+					starts_at: startsAt.endsWith('Z') || startsAt.includes('+') ? new Date(startsAt).toISOString() : `${startsAt}:00Z`,
+					seats_available: adminEvent.seats_available,
+					ticket_price: String(form.get('ticket_price') ?? adminEvent.ticket_price),
+				}, token)
+				setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
+				setSelected((current) => current?.id === updated.id ? updated : current)
+				closeAdmin()
+			} else if (adminMode === 'add-seats' && adminEvent) {
+				const seats = Number(form.get('seats') ?? 0)
+				const updated = await addSeats(adminEvent.id, { seats }, token)
+				setEvents((current) => current.map((event) => event.id === updated.id ? updated : event))
+				setSelected((current) => current?.id === updated.id ? updated : current)
+				closeAdmin()
+			}
+		} catch (error) {
+			setAdminError(adminErrorMessage(error, 'The event operation could not be completed.'))
+		} finally {
+			setAdminBusy(false)
+		}
+	}
+
+	async function handleDeleteEvent(event: EventItem) {
+		if (!token) return
+		setAdminError('')
+		try {
+			await deleteEvent(event.id, token)
+			setEvents((current) => current.filter((item) => item.id !== event.id))
+			setSelected((current) => current?.id === event.id ? null : current)
+		} catch (error) {
+			setAdminError(adminErrorMessage(error, 'The event could not be deleted.'))
+		}
 	}
 
 	return (
@@ -323,6 +425,11 @@ function App() {
 								</button>
 							))}
 						</div>
+						{role === 'admin' && !adminMode && (
+							<button type="button" className="create-event-button" onClick={() => openAdmin('create')}>
+								Create event
+							</button>
+						)}
 					</div>
 
 					<div className="event-grid">
@@ -360,6 +467,13 @@ function App() {
 											{event.seats_available !== 0 && <span>↗</span>}
 										</button>
 									</div>
+									{role === 'admin' && !adminMode && (
+										<div className="admin-card-actions">
+											<button type="button" onClick={() => openAdmin('edit', event)}>Edit</button>
+											<button type="button" onClick={() => openAdmin('add-seats', event)}>Add seats</button>
+											<button type="button" className="danger" onClick={() => void handleDeleteEvent(event)}>Delete</button>
+										</div>
+									)}
 								</article>
 							)
 						})}
@@ -373,6 +487,8 @@ function App() {
 						</div>
 					)}
 				</section>
+
+				{adminError && !adminMode && <div className="admin-error" role="alert">{adminError}</div>}
 			</main>
 
 			{selected && (
@@ -466,6 +582,67 @@ function App() {
 								<p>New here? <button type="button" onClick={() => setAuthMode('register')}>Create an account</button></p>
 							)}
 						</div>
+					</section>
+				</div>
+			)}
+
+			{adminMode && (
+				<div className="modal-layer" role="presentation">
+					<button className="modal-backdrop" type="button" aria-label="Close admin panel" onClick={closeAdmin} />
+					<section className="admin-modal" role="dialog" aria-modal="true" aria-label="Event management">
+						<button className="icon-button modal-close" type="button" aria-label="Close" onClick={closeAdmin}><CloseIcon /></button>
+						<span className="drawer-kicker">Event management</span>
+						<h2>{adminMode === 'create' ? 'New drop' : adminMode === 'edit' ? 'Edit drop' : 'Add seats'}</h2>
+						<form onSubmit={handleAdminSubmit}>
+							{adminMode !== 'add-seats' && (
+								<label>
+									<span>Event code</span>
+									<input name="event_code" aria-label="Event code" defaultValue={adminEvent?.event_code} required readOnly={adminMode === 'edit'} />
+								</label>
+							)}
+							{adminMode !== 'add-seats' && (
+								<label>
+									<span>Title</span>
+									<input name="title" aria-label="Title" defaultValue={adminEvent?.title} required />
+								</label>
+							)}
+							{adminMode !== 'add-seats' && (
+								<label>
+									<span>Description</span>
+									<textarea name="description" aria-label="Description" defaultValue={adminEvent?.description ?? ''} rows={2} />
+								</label>
+							)}
+							{adminMode !== 'add-seats' && (
+								<>
+									<label>
+										<span>Start time</span>
+										<input name="starts_at" aria-label="Start time" type="datetime-local" defaultValue={adminEvent ? new Date(adminEvent.starts_at).toISOString().slice(0, 16) : ''} required />
+									</label>
+									<label>
+										<span>Seats</span>
+										<input name="seats_available" aria-label="Seats" type="number" defaultValue={adminEvent?.seats_available} min={0} required />
+									</label>
+									<label>
+										<span>Ticket price</span>
+										<input name="ticket_price" aria-label="Ticket price" type="text" defaultValue={adminEvent?.ticket_price} required />
+									</label>
+								</>
+							)}
+							{adminMode === 'add-seats' && (
+								<label>
+									<span>Seats to add</span>
+									<input name="seats" aria-label="Seats to add" type="number" required />
+								</label>
+							)}
+							{adminError && <div className="auth-error">{adminError}</div>}
+							<div className="modal-buttons">
+								<button type="submit" className="primary">{adminMode === 'create' ? 'Create event' : adminMode === 'edit' ? 'Save changes' : 'Add seats'}</button>
+								{adminMode !== 'add-seats' && adminEvent && (
+									<button type="button" className="danger" onClick={() => handleDeleteEvent(adminEvent)}>Delete drop</button>
+								)}
+							</div>
+						</form>
+						{adminBusy && <div className="admin-busy">Processing…</div>}
 					</section>
 				</div>
 			)}
