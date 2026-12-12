@@ -3,6 +3,9 @@ import type { CSSProperties, FormEvent } from 'react'
 import { bookTickets, getEvent, getEvents, login, register } from './api/client'
 import type { EventItem } from './types/api'
 import './drop.css'
+import { clearSession, getStoredToken, getStoredUserName, storeSession } from './utils/auth'
+import { getApiMessage, getApiStatus } from './utils/api'
+import { formatCents, priceCents } from './utils/money'
 
 const fallbackEvents: EventItem[] = [
 	{
@@ -61,17 +64,6 @@ const fallbackEvents: EventItem[] = [
 	},
 ]
 
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
-function priceCents(price: string): number {
-	const [whole = '0', fraction = ''] = price.trim().split('.')
-	return Number.parseInt(whole, 10) * 100 + Number.parseInt((fraction + '00').slice(0, 2), 10)
-}
-
-function formatCents(cents: number): string {
-	return money.format(cents / 100)
-}
-
 function SearchIcon() {
 	return (
 		<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -126,8 +118,8 @@ function App() {
 	const [tickets, setTickets] = useState(1)
 	const [drawerStatus, setDrawerStatus] = useState<'idle' | 'loading' | 'success' | 'conflict' | 'unauthenticated' | 'validation' | 'error'>('idle')
 	const [message, setMessage] = useState('')
-	const [token, setToken] = useState(() => localStorage.getItem('drop_access_token') ?? '')
-	const [userName, setUserName] = useState(() => localStorage.getItem('drop_user_name') ?? '')
+	const [token, setToken] = useState(() => getStoredToken())
+	const [userName, setUserName] = useState(() => getStoredUserName())
 	const [authOpen, setAuthOpen] = useState(false)
 	const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
 	const [authError, setAuthError] = useState('')
@@ -180,9 +172,9 @@ function App() {
 			setDrawerStatus('idle')
 			setMessage('Availability refreshed')
 		} catch (error) {
-			const status = (error as Error & { status?: number }).status
+			const status = getApiStatus(error)
 			setDrawerStatus(status === 401 ? 'unauthenticated' : 'error')
-			setMessage(error instanceof Error ? error.message : 'Could not refresh availability')
+			setMessage(getApiMessage(error, 'Could not refresh availability'))
 		}
 	}
 
@@ -216,8 +208,11 @@ function App() {
 			setDrawerStatus('success')
 			setMessage(`${booking.tickets} ticket${booking.tickets === 1 ? '' : 's'} confirmed · ${formatCents(priceCents(booking.total_price))}`)
 		} catch (error) {
-			const status = (error as Error & { status?: number }).status
+			const status = getApiStatus(error)
 			if (status === 401) {
+				clearSession()
+				setToken('')
+				setUserName('')
 				setDrawerStatus('unauthenticated')
 				setMessage('Your session expired. Sign in again.')
 				setAuthOpen(true)
@@ -226,10 +221,10 @@ function App() {
 				setMessage('Those seats were just taken. Refresh to see what remains.')
 			} else if (status === 422) {
 				setDrawerStatus('validation')
-				setMessage(error instanceof Error ? error.message : 'Check the ticket quantity.')
+				setMessage(getApiMessage(error, 'Check the ticket quantity.'))
 			} else {
 				setDrawerStatus('error')
-				setMessage(error instanceof Error ? error.message : 'Booking could not be completed.')
+				setMessage(getApiMessage(error, 'Booking could not be completed.'))
 			}
 		}
 	}
@@ -246,10 +241,9 @@ function App() {
 				await register({ email, password, name })
 			}
 			const result = await login({ email, password })
-			localStorage.setItem('drop_access_token', result.access_token)
-			localStorage.setItem('drop_user_name', email.split('@')[0])
+			const userName = storeSession(result.access_token, email)
 			setToken(result.access_token)
-			setUserName(email.split('@')[0])
+			setUserName(userName)
 			setAuthOpen(false)
 		} catch (error) {
 			setAuthError(error instanceof Error ? error.message : 'Authentication failed')
@@ -257,8 +251,7 @@ function App() {
 	}
 
 	function signOut() {
-		localStorage.removeItem('drop_access_token')
-		localStorage.removeItem('drop_user_name')
+		clearSession()
 		setToken('')
 		setUserName('')
 	}
