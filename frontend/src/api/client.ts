@@ -11,6 +11,7 @@ import type {
   RegisterRequest,
   RegisterResponse,
   MyBooking,
+  CurrentUser,
 } from '../types/api'
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
@@ -150,5 +151,16 @@ export async function getMyBookings(token: string): Promise<MyBooking[]> {
       Authorization: `Bearer ${token}`,
     },
   })
-  return parseResponse<MyBooking[]>(response)
+  const payload = await parseResponse<MyBooking[] | { bookings?: MyBooking[] }>(response)
+  if (Array.isArray(payload)) return payload
+  return Array.isArray(payload.bookings) ? payload.bookings : []
+}
+
+export async function getCurrentUser(token: string): Promise<CurrentUser> {
+  const response = await fetch(`${API_BASE}/auth/me`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  return parseResponse<CurrentUser>(response)
 }

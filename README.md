@@ -47,3 +47,15 @@ Copy `backend/.env.example` to `backend/.env` and replace the example password b
 - An event with any booking cannot be deleted; deletion returns `409 Conflict` so booking history survives.
 - Errors use the shape `{"error": {"code": "...", "message": "..."}}`, including validation errors.
 - Status codes: `401` when not logged in, `403` when not permitted, `404` when missing, `409` for conflicts, and `422` for invalid input.
+
+## My AI Usage
+
+### Tools Used
+- **GitHub Copilot** (primary IDE assistant for initial TDD test scaffolding, FastAPI routes, SQLAlchemy models, and React/TypeScript components).
+- **Gemini** (used for debugging role-based authentication hydration, wiring `GET /auth/me` on the frontend, resolving `.bookings-modal` desktop CSS layout, verifying PostgreSQL booking state, and preparing submission documentation).
+
+### How AI Was Used & Verified
+1. **Test-Driven Scaffolding & Backend API:** AI assisted in drafting Pytest test cases and FastAPI endpoint handlers for authentication, role-based access control (`admin` vs. `user`), event management, and booking transactions. Every endpoint was verified against a live local PostgreSQL instance and `pytest`.
+2. **Frontend Auth Hydration & UI Fixes:** When Copilot hit usage limits mid-implementation, Gemini was used to inspect `src/App.tsx`, `src/api/client.ts`, `src/utils/auth.ts`, and `src/drop.css`, complete `/auth/me` role/name hydration on mount and login, gate admin controls (`Create event`, `Add seats`), and add desktop modal styling for `.bookings-modal`.
+3. **Human Review & Quality Control:** All AI-generated code and CSS were manually inspected, verified via browser DevTools (Network & LocalStorage), and validated with `pytest`, `npm test -- --run`, `npm run lint`, and `npm run build`.
+4. **Raw Prompt Logs:** Unedited conversation histories from all AI sessions used during this assessment are preserved in the [`prompts/`](./prompts) directory at the root of this repository.

@@ -8,13 +8,14 @@ import {
 	getEvent,
 	getEvents,
 	getMyBookings,
+	getCurrentUser,
 	login,
 	register,
 	updateEvent,
 } from './api/client'
 import type { EventItem, MyBooking } from './types/api'
 import './drop.css'
-import { clearSession, getStoredRole, getStoredToken, getStoredUserName, storeSession } from './utils/auth'
+import { clearSession, getStoredRole, getStoredToken, getStoredUserName, storeCurrentUser, storeSession } from './utils/auth'
 import { getApiMessage, getApiStatus } from './utils/api'
 import { formatCents, priceCents } from './utils/money'
 
@@ -131,7 +132,7 @@ function App() {
 	const [message, setMessage] = useState('')
 	const [token, setToken] = useState(() => getStoredToken())
 	const [userName, setUserName] = useState(() => getStoredUserName())
-	const [role, setRole] = useState<'user' | 'admin' | null>(() => getStoredRole())
+	const [role, setRole] = useState<'user' | 'admin' | null>(() => getStoredToken() ? null : getStoredRole())
 	const [authOpen, setAuthOpen] = useState(false)
 	const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
 	const [authError, setAuthError] = useState('')
@@ -153,6 +154,26 @@ function App() {
 				// The fallback data keeps the showcase usable while the API is offline.
 			})
 	}, [])
+
+        useEffect(() => {
+                if (!token) return
+                let cancelled = false
+                Promise.resolve(getCurrentUser(token))
+                        .then((me) => {
+                                if (cancelled) return
+                                const resolvedRole = me.role === 'admin' ? 'admin' : 'user'
+                                const resolvedName = me.name || userName
+                                storeCurrentUser(token, resolvedName, resolvedRole)
+                                setUserName(resolvedName)
+                                setRole(resolvedRole)
+                        })
+                        .catch(() => {
+                                // Keep existing state if /auth/me is unavailable.
+                        })
+                return () => {
+                        cancelled = true
+                }
+        }, [token])
 
 	const filteredEvents = useMemo(() => {
 		const normalized = query.trim().toLowerCase()
@@ -256,19 +277,43 @@ function App() {
 		event.preventDefault()
 		setAuthError('')
 		const form = new FormData(event.currentTarget)
-		const email = String(form.get('email') ?? '')
+		const email = String(form.get('email') ?? '').trim()
 		const password = String(form.get('password') ?? '')
+		const name = String(form.get('name') ?? '').trim()
+
+		if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+			setAuthError('Valid email is required.')
+			return
+		}
+		const passwordMin = authMode === 'register' ? 8 : 1
+		if (password.length < passwordMin || password.length > 128) {
+			setAuthError(`Password must be ${passwordMin}–128 characters.`)
+			return
+		}
+		if (authMode === 'register' && (name.length < 1 || name.length > 120)) {
+			setAuthError('Name is required, 1–120 characters.')
+			return
+		}
+
 		try {
 			if (authMode === 'register') {
-				const name = String(form.get('name') ?? '')
 				await register({ email, password, name })
 			}
 			const result = await login({ email, password })
-			const userName = storeSession(result.access_token, email, authMode === 'register' ? 'user' : 'user')
-			setToken(result.access_token)
-			setUserName(userName)
-			setRole('user')
-			setAuthOpen(false)
+                        let resolvedName = storeSession(result.access_token, email, 'user')
+                        let resolvedRole: 'user' | 'admin' = 'user'
+                        try {
+                                const me = await getCurrentUser(result.access_token)
+                                resolvedName = me.name || resolvedName
+                                resolvedRole = me.role === 'admin' ? 'admin' : 'user'
+                                storeCurrentUser(result.access_token, resolvedName, resolvedRole)
+                        } catch {
+                                // Fallback to session defaults if /auth/me fails.
+                        }
+                        setToken(result.access_token)
+                        setUserName(resolvedName)
+                        setRole(resolvedRole)
+                        setAuthOpen(false)
 		} catch (error) {
 			setAuthError(error instanceof Error ? error.message : 'Authentication failed')
 		}
@@ -311,8 +356,48 @@ function App() {
 		}
 
 		const form = new FormData(event.currentTarget)
-		setAdminBusy(true)
 		setAdminError('')
+		if (adminMode === 'add-seats') {
+			const seats = Number(form.get('seats') ?? 0)
+			if (!Number.isInteger(seats) || seats <= 0) {
+				setAdminError('Request data is invalid.')
+				return
+			}
+		} else {
+			const eventCode = String(form.get('event_code') ?? '').trim()
+			const title = String(form.get('title') ?? '').trim()
+			const seatsAvailable = Number(form.get('seats_available') ?? -1)
+			const ticketPrice = String(form.get('ticket_price') ?? '').trim()
+			const startsAt = String(form.get('starts_at') ?? '')
+			if (eventCode.length < 1 || eventCode.length > 32) {
+				setAdminError('Event code must be 1–32 characters.')
+				return
+			}
+			if (title.length < 1 || title.length > 200) {
+				setAdminError('Title must be 1–200 characters.')
+				return
+			}
+			if (!Number.isInteger(seatsAvailable) || seatsAvailable < 0) {
+				setAdminError('Seats available must be a non-negative integer.')
+				return
+			}
+			if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(ticketPrice) || Number(ticketPrice) < 0) {
+				setAdminError('Ticket price must be a non-negative NUMERIC(10,2) decimal.')
+				return
+			}
+			if (!startsAt) {
+				setAdminError('A timezone-aware future start time is required.')
+				return
+			}
+			if (adminMode === 'create') {
+				const date = new Date(`${startsAt}:00Z`)
+				if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) {
+					setAdminError('Start time must be future and timezone-aware UTC.')
+					return
+				}
+			}
+		}
+		setAdminBusy(true)
 
 		try {
 			if (adminMode === 'create') {
@@ -399,13 +484,19 @@ function App() {
 		if (!token) return
 		try {
 			const bookings = await getMyBookings(token)
-			if (Array.isArray(bookings)) setMyBookings(bookings)
+			if (Array.isArray(bookings)) {
+				setMyBookings(bookings)
+				setMyBookingsError('')
+			}
 		} catch (error) {
 			if (getApiStatus(error) === 401) {
 				clearSession()
 				setToken('')
 				setUserName('')
 				setRole(null)
+				setMyBookingsError('Sign in to view your bookings.')
+			} else {
+				setMyBookingsError(getApiMessage(error, 'Bookings could not be loaded.'))
 			}
 		}
 	}
@@ -465,6 +556,9 @@ function App() {
 						<div>
 							<p className="section-kicker">Now on sale</p>
 							<h2>Upcoming drops</h2>
+                                                        {role === 'admin' && (
+                                                                <button type="button" onClick={() => openAdmin('create')}>Create event</button>
+                                                        )}
 						</div>
 						<div className="filter-row" aria-label="Filter events">
 							{([
@@ -516,7 +610,10 @@ function App() {
 											<span>From</span>
 											<strong>{formatCents(priceCents(event.ticket_price))}</strong>
 										</div>
-										<button
+										{role === 'admin' && (
+                                                                                        <button type="button" onClick={() => openAdmin('add-seats', event)}>Add seats</button>
+                                                                                )}
+                                                                                <button
 											type="button"
 											onClick={() => openDrawer(event)}
 											disabled={event.seats_available === 0}
@@ -583,6 +680,11 @@ function App() {
 							<strong>{formatCents(priceCents(selected.ticket_price) * tickets)}</strong>
 						</div>
 
+						<div className="booking-hints">
+							<small>Tickets must be a positive integer greater than 0.</small>
+							<small>Tickets cannot exceed {selected.seats_available} available seats.</small>
+						</div>
+
 						{drawerStatus !== 'idle' && (
 							<div className={`drawer-message ${drawerStatus}`} role="status">
 								{drawerStatus === 'success' && <span className="message-icon">✓</span>}
@@ -619,15 +721,20 @@ function App() {
 							<label>
 								<span>Email</span>
 								<input name="email" type="email" placeholder="you@example.com" required />
+								<small className="field-hint">Valid email required. Email and password are required.</small>
 							</label>
 							<label>
 								<span>Password</span>
-								<input name="password" type="password" placeholder="••••••••" required />
+								<input name="password" type="password" minLength={authMode === 'register' ? 8 : 1} maxLength={128} placeholder="••••••••" required />
+								<small className="field-hint">
+									{authMode === 'register' ? 'Password must be 8–128 characters.' : 'Password must be 1–128 characters.'}
+								</small>
 							</label>
 							{authMode === 'register' && (
 								<label>
 									<span>Full name</span>
-									<input name="name" type="text" placeholder="John Doe" required />
+									<input name="name" type="text" minLength={1} maxLength={120} placeholder="John Doe" required />
+									<small className="field-hint">Name is required, 1–120 characters.</small>
 								</label>
 							)}
 							{authError && <div className="auth-error">{authError}</div>}
@@ -651,17 +758,19 @@ function App() {
 						<button className="icon-button modal-close" type="button" aria-label="Close" onClick={closeAdmin}><CloseIcon /></button>
 						<span className="drawer-kicker">Event management</span>
 						<h2>{adminMode === 'create' ? 'New drop' : adminMode === 'edit' ? 'Edit drop' : 'Add seats'}</h2>
-						<form onSubmit={handleAdminSubmit}>
+						<form onSubmit={handleAdminSubmit} noValidate>
 							{adminMode !== 'add-seats' && (
 								<label>
 									<span>Event code</span>
-									<input name="event_code" aria-label="Event code" defaultValue={adminEvent?.event_code} required readOnly={adminMode === 'edit'} />
+									<input name="event_code" aria-label="Event code" defaultValue={adminEvent?.event_code} minLength={1} maxLength={32} required readOnly={adminMode === 'edit'} />
+									<small className="field-hint">Event code: 1–32 characters, trimmed and uppercased.</small>
 								</label>
 							)}
 							{adminMode !== 'add-seats' && (
 								<label>
 									<span>Title</span>
-									<input name="title" aria-label="Title" defaultValue={adminEvent?.title} required />
+									<input name="title" aria-label="Title" defaultValue={adminEvent?.title} minLength={1} maxLength={200} required />
+									<small className="field-hint">Title: 1–200 characters.</small>
 								</label>
 							)}
 							{adminMode !== 'add-seats' && (
@@ -675,21 +784,25 @@ function App() {
 									<label>
 										<span>Start time</span>
 										<input name="starts_at" aria-label="Start time" type="datetime-local" defaultValue={adminEvent ? new Date(adminEvent.starts_at).toISOString().slice(0, 16) : ''} required />
+										<small className="field-hint">Starts at: future, timezone-aware UTC date and time.</small>
 									</label>
 									<label>
 										<span>Seats</span>
-										<input name="seats_available" aria-label="Seats" type="number" defaultValue={adminEvent?.seats_available} min={0} required />
+										<input name="seats_available" aria-label="Seats" type="number" defaultValue={adminEvent?.seats_available} min={0} step={1} required />
+										<small className="field-hint">seats_available: 0 or greater.</small>
 									</label>
 									<label>
 										<span>Ticket price</span>
 										<input name="ticket_price" aria-label="Ticket price" type="text" defaultValue={adminEvent?.ticket_price} required />
+										<small className="field-hint">ticket_price: non-negative NUMERIC(10,2) decimal (for example 25.50).</small>
 									</label>
 								</>
 							)}
 							{adminMode === 'add-seats' && (
 								<label>
 									<span>Seats to add</span>
-									<input name="seats" aria-label="Seats to add" type="number" required />
+									<input name="seats" aria-label="Seats to add" type="number" min={1} step={1} required />
+									<small className="field-hint">Seats must be a positive integer greater than 0.</small>
 								</label>
 							)}
 							{adminError && <div className="auth-error">{adminError}</div>}
@@ -734,7 +847,7 @@ function App() {
 											<h3>{booking.event.title}</h3>
 											<div className="item-meta">
 												<time dateTime={booking.event.starts_at}>{formatDate(booking.event.starts_at)}</time>
-												<span>{booking.tickets} ticket{booking.tickets === 1 ? '' : 's'}</span>
+												<span>{booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'}</span>
 											</div>
 										</div>
 										<strong className="booking-total">{formatCents(priceCents(booking.total_price))}</strong>

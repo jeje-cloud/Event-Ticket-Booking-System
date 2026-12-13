@@ -89,3 +89,11 @@ export type MyBooking = {
   total_price: string
   event: MyBookingEventInfo
 }
+
+export type CurrentUser = {
+  id: number
+  email: string
+  name: string
+  role: 'user' | 'admin'
+  created_at: string
+}

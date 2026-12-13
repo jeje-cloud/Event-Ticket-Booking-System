@@ -102,3 +102,7 @@ def login(payload: LoginRequest, session: Session = Depends(get_db)) -> dict[str
         )
 
     return {"access_token": create_access_token(user), "token_type": "bearer"}
+
+@router.get("/me", response_model=UserResponse)
+def read_current_user(current_user: User = Depends(get_current_user)) -> User:
+    return current_user

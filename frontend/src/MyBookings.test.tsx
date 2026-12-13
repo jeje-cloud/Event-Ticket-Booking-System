@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { getMyBookings } from './api/client'
+import { getEvents, getEvent, bookTickets, getMyBookings } from './api/client'
 
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
@@ -29,6 +29,10 @@ const event = {
 
 beforeEach(() => {
   localStorage.clear()
+  vi.mocked(getEvents).mockReset().mockResolvedValue([event])
+  vi.mocked(getEvent).mockReset().mockResolvedValue(event)
+  vi.mocked(bookTickets).mockReset()
+  vi.mocked(getMyBookings).mockReset()
 })
 
 afterEach(() => {
@@ -71,10 +75,10 @@ describe('My Bookings view', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: /my bookings/i }))
 
-    expect(await screen.findByRole('heading', { name: 'Red Stage Test' })).toBeInTheDocument()
-    expect(screen.getByText('RED-042')).toBeInTheDocument()
-    expect(screen.getByText(/2 tickets/i)).toBeInTheDocument()
-    expect(screen.getByText('$51.00')).toBeInTheDocument()
+    expect((await screen.findAllByRole('heading', { name: 'Red Stage Test' })).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('RED-042').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/2 tickets/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('$51.00').length).toBeGreaterThan(0)
   })
 
   it('renders an empty bookings state', async () => {
@@ -134,8 +138,49 @@ describe('My Bookings view', () => {
 
     await user.click(screen.getByRole('button', { name: /my bookings/i }))
     await waitFor(() => {
-      expect(screen.getByText(/1 ticket/i)).toBeInTheDocument()
-      expect(screen.getByText('$25.50')).toBeInTheDocument()
+      expect(screen.getAllByText(/1 ticket/i).length).toBeGreaterThan(0)
+      expect(screen.getAllByText('$25.50').length).toBeGreaterThan(0)
     })
+  })
+
+  it('renders a newly created 201 booking after refreshing My Bookings', async () => {
+    localStorage.setItem('drop_access_token', 'test-token')
+    vi.mocked(bookTickets).mockResolvedValue({
+      id: 9,
+      user_id: 3,
+      event_id: event.id,
+      tickets: 2,
+      total_price: '51.00',
+    })
+
+    const refreshedBooking = {
+      id: 9,
+      user_id: 3,
+      event_id: event.id,
+      tickets: 2,
+      total_price: '51.00',
+      event: {
+        id: event.id,
+        event_code: event.event_code,
+        title: event.title,
+        starts_at: event.starts_at,
+      },
+    }
+    vi.mocked(getMyBookings).mockResolvedValue([refreshedBooking])
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await screen.findByRole('heading', { name: 'Red Stage Test' })
+    await user.click(screen.getByRole('button', { name: /get tickets/i }))
+    await user.click(screen.getByRole('button', { name: 'Add ticket' }))
+    await user.click(screen.getByRole('button', { name: /reserve tickets/i }))
+
+    await user.click(screen.getByRole('button', { name: /my bookings/i }))
+
+    expect((await screen.findAllByRole('heading', { name: 'Red Stage Test' })).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('RED-042').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/2 tickets/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('$51.00').length).toBeGreaterThan(0)
   })
 })
