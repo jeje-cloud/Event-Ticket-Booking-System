@@ -1,6 +1,6 @@
 # Event Booking System
 
-A monorepo for an event-booking application.
+A full-stack Event Booking System built with **FastAPI**, **PostgreSQL**, **React**, **TypeScript**, and **Vite**, developed using Test-Driven Development (TDD). The application supports JWT-based authentication, role-based access control (`user` and `admin`), atomic seat reservation workflows, admin event and seat inventory management, and a personal booking history view.
 
 ## Repository layout
 
