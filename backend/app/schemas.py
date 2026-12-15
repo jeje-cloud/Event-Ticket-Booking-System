@@ -103,7 +103,7 @@ class BookingResponse(BaseModel):
     event_id: int
     tickets: int
     total_price: Decimal
-
+    status: str
 
 class BookingEventInfo(BaseModel):
     id: int
@@ -118,4 +118,6 @@ class MyBookingResponse(BaseModel):
     event_id: int
     tickets: int
     total_price: Decimal
+    status: str
+    can_cancel: bool
     event: BookingEventInfo

@@ -6,6 +6,7 @@ import {
   addSeats,
   createEvent,
   deleteEvent,
+  getCurrentUser,
   getEvents,
   updateEvent,
 } from './api/client'
@@ -13,6 +14,7 @@ import {
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
   getEvent: vi.fn(),
+  getCurrentUser: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
@@ -21,6 +23,7 @@ vi.mock('./api/client', () => ({
   addSeats: vi.fn(),
   deleteEvent: vi.fn(),
   getMyBookings: vi.fn(),
+  cancelBooking: vi.fn(),
 }))
 
 const event = {
@@ -33,6 +36,22 @@ const event = {
   ticket_price: '25.50',
 }
 
+const adminUser = {
+  id: 1,
+  email: 'admin@example.com',
+  name: 'System Admin',
+  role: 'admin' as const,
+  created_at: '2027-01-01T00:00:00Z',
+}
+
+const regularUser = {
+  id: 2,
+  email: 'user@example.com',
+  name: 'Member User',
+  role: 'user' as const,
+  created_at: '2027-01-01T00:00:00Z',
+}
+
 function statusError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status })
 }
@@ -40,6 +59,7 @@ function statusError(status: number, message: string): Error & { status: number 
 beforeEach(() => {
   localStorage.clear()
   vi.mocked(getEvents).mockReset().mockResolvedValue([event])
+  vi.mocked(getCurrentUser).mockReset().mockResolvedValue(adminUser)
   vi.mocked(createEvent).mockReset()
   vi.mocked(updateEvent).mockReset()
   vi.mocked(addSeats).mockReset()
@@ -55,6 +75,7 @@ describe('admin event management UI', () => {
   it('hides management controls unless signed in as an admin', async () => {
     localStorage.setItem('drop_access_token', 'user-token')
     localStorage.setItem('drop_user_role', 'user')
+    vi.mocked(getCurrentUser).mockResolvedValue(regularUser)
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
@@ -81,7 +102,8 @@ describe('admin event management UI', () => {
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
-    await user.click(screen.getByRole('button', { name: /create event/i }))
+    const openButtons = await screen.findAllByRole('button', { name: /create event/i })
+    await user.click(openButtons[0])
 
     await user.clear(screen.getByLabelText('Event code'))
     await user.type(screen.getByLabelText('Event code'), ' NEW-043 ')
@@ -96,7 +118,8 @@ describe('admin event management UI', () => {
     await user.clear(screen.getByLabelText('Ticket price'))
     await user.type(screen.getByLabelText('Ticket price'), '30.00')
 
-    await user.click(screen.getByRole('button', { name: 'Create event' }))
+    const createButtons = screen.getAllByRole('button', { name: /create event/i })
+    await user.click(createButtons[createButtons.length - 1])
 
     expect(vi.mocked(createEvent)).toHaveBeenCalledWith({
       event_code: 'NEW-043',
@@ -119,7 +142,8 @@ describe('admin event management UI', () => {
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
-    await user.click(screen.getByRole('button', { name: /create event/i }))
+    const openButtons = await screen.findAllByRole('button', { name: /create event/i })
+    await user.click(openButtons[0])
 
     await user.type(screen.getByLabelText('Event code'), 'DUP-1')
     await user.type(screen.getByLabelText('Title'), 'Duplicate Test')
@@ -127,11 +151,14 @@ describe('admin event management UI', () => {
     await user.type(screen.getByLabelText('Start time'), '2027-03-01T18:00')
     await user.type(screen.getByLabelText('Seats'), '5')
     await user.type(screen.getByLabelText('Ticket price'), '12.50')
-    await user.click(screen.getByRole('button', { name: 'Create event' }))
+
+    const submitButtons = screen.getAllByRole('button', { name: /create event/i })
+    await user.click(submitButtons[submitButtons.length - 1])
 
     expect(await screen.findByText('An event with this code already exists.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Create event' }))
+    const retryButtons = screen.getAllByRole('button', { name: /create event/i })
+    await user.click(retryButtons[retryButtons.length - 1])
     expect(await screen.findByText('Request data is invalid.')).toBeInTheDocument()
   })
 
@@ -145,7 +172,8 @@ describe('admin event management UI', () => {
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
-    await user.click(screen.getByRole('button', { name: /create event/i }))
+    const openButtons = await screen.findAllByRole('button', { name: /create event/i })
+    await user.click(openButtons[0])
 
     await user.type(screen.getByLabelText('Event code'), 'FORB-1')
     await user.type(screen.getByLabelText('Title'), 'Forbidden Test')
@@ -153,7 +181,9 @@ describe('admin event management UI', () => {
     await user.type(screen.getByLabelText('Start time'), '2027-03-01T18:00')
     await user.type(screen.getByLabelText('Seats'), '5')
     await user.type(screen.getByLabelText('Ticket price'), '12.50')
-    await user.click(screen.getByRole('button', { name: 'Create event' }))
+
+    const submitButtons = screen.getAllByRole('button', { name: /create event/i })
+    await user.click(submitButtons[submitButtons.length - 1])
 
     expect(await screen.findByText('Administrator access is required.')).toBeInTheDocument()
   })
@@ -188,11 +218,14 @@ describe('admin event management UI', () => {
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
-    await user.click(screen.getByRole('button', { name: /^add seats$/i }))
+    const addSeatTriggers = await screen.findAllByRole('button', { name: /^add seats$/i })
+    await user.click(addSeatTriggers[0])
 
     await user.clear(screen.getByLabelText('Seats to add'))
     await user.type(screen.getByLabelText('Seats to add'), '3')
-    await user.click(screen.getByRole('button', { name: 'Add seats' }))
+
+    const addSeatButtons = screen.getAllByRole('button', { name: /^add seats$/i })
+    await user.click(addSeatButtons[addSeatButtons.length - 1])
 
     expect(vi.mocked(addSeats)).toHaveBeenCalledWith(event.id, { seats: 3 }, 'admin-token')
     expect(await screen.findByText('9 seats left')).toBeInTheDocument()
@@ -206,11 +239,14 @@ describe('admin event management UI', () => {
 
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
-    await user.click(screen.getByRole('button', { name: /^add seats$/i }))
+    const addSeatTriggers = await screen.findAllByRole('button', { name: /^add seats$/i })
+    await user.click(addSeatTriggers[0])
 
     await user.clear(screen.getByLabelText('Seats to add'))
     await user.type(screen.getByLabelText('Seats to add'), '0')
-    await user.click(screen.getByRole('button', { name: 'Add seats' }))
+
+    const addSeatButtons = screen.getAllByRole('button', { name: /^add seats$/i })
+    await user.click(addSeatButtons[addSeatButtons.length - 1])
 
     expect(await screen.findByText('Request data is invalid.')).toBeInTheDocument()
   })

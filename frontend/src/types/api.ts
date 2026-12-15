@@ -1,3 +1,5 @@
+export type BookingStatus = 'confirmed' | 'cancelled'
+
 export type EventItem = {
   id: number
   event_code: string
@@ -48,6 +50,7 @@ export type BookingResponse = {
   event_id: number
   tickets: number
   total_price: string
+  status?: BookingStatus
 }
 
 export type ApiErrorPayload = {
@@ -87,6 +90,8 @@ export type MyBooking = {
   event_id: number
   tickets: number
   total_price: string
+  status?: BookingStatus
+  can_cancel?: boolean
   event: MyBookingEventInfo
 }
 

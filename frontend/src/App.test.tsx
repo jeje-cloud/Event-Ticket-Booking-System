@@ -2,15 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { getEvents, getEvent, login, register, bookTickets, getMyBookings } from './api/client'
+import {
+  getEvents,
+  getEvent,
+  getCurrentUser,
+  login,
+  register,
+  bookTickets,
+  getMyBookings,
+} from './api/client'
 
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
   getEvent: vi.fn(),
+  getCurrentUser: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
+  createEvent: vi.fn(),
+  updateEvent: vi.fn(),
+  addSeats: vi.fn(),
+  deleteEvent: vi.fn(),
   getMyBookings: vi.fn(),
+  cancelBooking: vi.fn(),
 }))
 
 const event = {
@@ -27,6 +41,13 @@ beforeEach(() => {
   localStorage.clear()
   vi.mocked(getEvents).mockReset().mockResolvedValue([event])
   vi.mocked(getEvent).mockReset().mockResolvedValue(event)
+  vi.mocked(getCurrentUser).mockReset().mockResolvedValue({
+    id: 3,
+    email: 'testuser@example.com',
+    name: 'testuser',
+    role: 'user',
+    created_at: '2027-01-01T00:00:00Z',
+  })
   vi.mocked(login).mockReset()
   vi.mocked(register).mockReset()
   vi.mocked(bookTickets).mockReset()

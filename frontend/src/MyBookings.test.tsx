@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { getEvents, getEvent, bookTickets, getMyBookings } from './api/client'
+import { getEvents, getEvent, getMyBookings, getCurrentUser, bookTickets, cancelBooking } from './api/client'
 
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
   getEvent: vi.fn(),
+  getCurrentUser: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('./api/client', () => ({
   addSeats: vi.fn(),
   deleteEvent: vi.fn(),
   getMyBookings: vi.fn(),
+  cancelBooking: vi.fn(),
 }))
 
 const event = {
@@ -31,8 +33,16 @@ beforeEach(() => {
   localStorage.clear()
   vi.mocked(getEvents).mockReset().mockResolvedValue([event])
   vi.mocked(getEvent).mockReset().mockResolvedValue(event)
+  vi.mocked(getCurrentUser).mockReset().mockResolvedValue({
+    id: 3,
+    email: 'user@example.com',
+    name: 'Test User',
+    role: 'user',
+    created_at: '2027-01-01T00:00:00Z',
+  })
   vi.mocked(bookTickets).mockReset()
   vi.mocked(getMyBookings).mockReset()
+  vi.mocked(cancelBooking).mockReset()
 })
 
 afterEach(() => {
@@ -89,7 +99,7 @@ describe('My Bookings view', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: /my bookings/i }))
 
-    expect(await screen.findByText(/no bookings yet/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /no bookings yet/i })).toBeInTheDocument()
   })
 
   it('refreshes My Bookings after a successful new booking', async () => {
@@ -116,7 +126,7 @@ describe('My Bookings view', () => {
     render(<App />)
 
     await user.click(screen.getByRole('button', { name: /my bookings/i }))
-    expect(await screen.findByText(/no bookings yet/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /no bookings yet/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /close/i }))
 
@@ -182,5 +192,94 @@ describe('My Bookings view', () => {
     expect(screen.getAllByText('RED-042').length).toBeGreaterThan(0)
     expect(screen.getAllByText(/2 tickets/i).length).toBeGreaterThan(0)
     expect(screen.getAllByText('$51.00').length).toBeGreaterThan(0)
+  })
+
+  it('shows Cancel only on cancellable bookings and refreshes after cancellation', async () => {
+    localStorage.setItem('drop_access_token', 'user-token')
+    vi.mocked(getMyBookings)
+      .mockResolvedValueOnce([
+        {
+          id: 10,
+          user_id: 3,
+          event_id: 42,
+          tickets: 2,
+          total_price: '51.00',
+          status: 'confirmed',
+          can_cancel: true,
+          event: {
+            id: 42,
+            event_code: 'RED-042',
+            title: 'Red Stage Test',
+            starts_at: '2027-02-14T20:30:00Z',
+          },
+        },
+        {
+          id: 11,
+          user_id: 3,
+          event_id: 43,
+          tickets: 1,
+          total_price: '20.00',
+          status: 'cancelled',
+          can_cancel: false,
+          event: {
+            id: 43,
+            event_code: 'OLD-043',
+            title: 'Already Cancelled Drop',
+            starts_at: '2027-03-01T18:00:00Z',
+          },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 10,
+          user_id: 3,
+          event_id: 42,
+          tickets: 2,
+          total_price: '51.00',
+          status: 'cancelled',
+          can_cancel: false,
+          event: {
+            id: 42,
+            event_code: 'RED-042',
+            title: 'Red Stage Test',
+            starts_at: '2027-02-14T20:30:00Z',
+          },
+        },
+        {
+          id: 11,
+          user_id: 3,
+          event_id: 43,
+          tickets: 1,
+          total_price: '20.00',
+          status: 'cancelled',
+          can_cancel: false,
+          event: {
+            id: 43,
+            event_code: 'OLD-043',
+            title: 'Already Cancelled Drop',
+            starts_at: '2027-03-01T18:00:00Z',
+          },
+        },
+      ])
+    vi.mocked(cancelBooking).mockResolvedValue({
+      id: 10,
+      user_id: 3,
+      event_id: 42,
+      tickets: 2,
+      total_price: '51.00',
+      status: 'cancelled',
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /my bookings/i }))
+
+    const cancelButtons = await screen.findAllByRole('button', { name: /^cancel$/i })
+    expect(cancelButtons).toHaveLength(1)
+
+    await user.click(cancelButtons[0])
+
+    expect(vi.mocked(cancelBooking)).toHaveBeenCalledWith(10, 'user-token')
+    expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument()
   })
 })

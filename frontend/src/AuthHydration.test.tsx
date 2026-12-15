@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { getEvents, login, getCurrentUser } from './api/client'
@@ -7,6 +7,7 @@ import { getEvents, login, getCurrentUser } from './api/client'
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
   getEvent: vi.fn(),
+  getCurrentUser: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
@@ -15,7 +16,7 @@ vi.mock('./api/client', () => ({
   addSeats: vi.fn(),
   deleteEvent: vi.fn(),
   getMyBookings: vi.fn(),
-  getCurrentUser: vi.fn(),
+  cancelBooking: vi.fn(),
 }))
 
 const event = {
@@ -60,7 +61,7 @@ describe('authentication hydration', () => {
     expect(await screen.findByText('System Admin')).toBeInTheDocument()
     expect(localStorage.getItem('drop_user_role')).toBe('admin')
     expect(localStorage.getItem('drop_user_name')).toBe('System Admin')
-    expect(await screen.findByRole('button', { name: /create event/i })).toBeInTheDocument()
+    expect((await screen.findAllByRole('button', { name: /create event/i })).length).toBeGreaterThan(0)
   })
 
   it('fetches /auth/me after login and enables admin controls', async () => {
@@ -71,15 +72,16 @@ describe('authentication hydration', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Sign in' }))
 
-    await user.type(screen.getByLabelText('Email'), 'admin@example.com')
-    await user.type(screen.getByLabelText('Password'), 'AdminPassword123!')
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    const dialog = screen.getByRole('dialog', { name: /sign in/i })
+    await user.type(within(dialog).getByPlaceholderText('you@example.com'), 'admin@example.com')
+    await user.type(within(dialog).getByPlaceholderText('••••••••'), 'AdminPassword123!')
+    await user.click(within(dialog).getByRole('button', { name: /sign in/i }))
 
     expect(await screen.findByText('System Admin')).toBeInTheDocument()
     expect(vi.mocked(getCurrentUser)).toHaveBeenCalledWith('admin-token')
     expect(localStorage.getItem('drop_access_token')).toBe('admin-token')
     expect(localStorage.getItem('drop_user_role')).toBe('admin')
     expect(localStorage.getItem('drop_user_name')).toBe('System Admin')
-    expect(await screen.findByRole('button', { name: /create event/i })).toBeInTheDocument()
+    expect((await screen.findAllByRole('button', { name: /create event/i })).length).toBeGreaterThan(0)
   })
 })

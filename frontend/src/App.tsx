@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from 'react'
 import {
 	addSeats,
 	bookTickets,
+	cancelBooking,
 	createEvent,
 	deleteEvent,
 	getEvent,
@@ -122,6 +123,13 @@ function formatDate(value: string) {
 	}).format(date)
 }
 
+function canCancelBooking(booking: MyBooking): boolean {
+	if (typeof booking.can_cancel === 'boolean') return booking.can_cancel
+	if (booking.status === 'cancelled') return false
+	const startsAtMs = new Date(booking.event.starts_at).getTime()
+	return !Number.isNaN(startsAtMs) && startsAtMs > Date.now()
+}
+
 function App() {
 	const [events, setEvents] = useState<EventItem[]>(fallbackEvents)
 	const [query, setQuery] = useState('')
@@ -144,6 +152,7 @@ function App() {
 	const [myBookings, setMyBookings] = useState<MyBooking[]>([])
 	const [myBookingsLoading, setMyBookingsLoading] = useState(false)
 	const [myBookingsError, setMyBookingsError] = useState('')
+	const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(null)
 
 	useEffect(() => {
 		Promise.resolve(getEvents())
@@ -155,25 +164,25 @@ function App() {
 			})
 	}, [])
 
-        useEffect(() => {
-                if (!token) return
-                let cancelled = false
-                Promise.resolve(getCurrentUser(token))
-                        .then((me) => {
-                                if (cancelled) return
-                                const resolvedRole = me.role === 'admin' ? 'admin' : 'user'
-                                const resolvedName = me.name || userName
-                                storeCurrentUser(token, resolvedName, resolvedRole)
-                                setUserName(resolvedName)
-                                setRole(resolvedRole)
-                        })
-                        .catch(() => {
-                                // Keep existing state if /auth/me is unavailable.
-                        })
-                return () => {
-                        cancelled = true
-                }
-        }, [token])
+	useEffect(() => {
+		if (!token) return
+		let cancelled = false
+		Promise.resolve(getCurrentUser(token))
+			.then((me) => {
+				if (cancelled) return
+				const resolvedRole = me.role === 'admin' ? 'admin' : 'user'
+				const resolvedName = me.name || userName
+				storeCurrentUser(token, resolvedName, resolvedRole)
+				setUserName(resolvedName)
+				setRole(resolvedRole)
+			})
+			.catch(() => {
+				// Keep existing state if /auth/me is unavailable.
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [token])
 
 	const filteredEvents = useMemo(() => {
 		const normalized = query.trim().toLowerCase()
@@ -300,20 +309,20 @@ function App() {
 				await register({ email, password, name })
 			}
 			const result = await login({ email, password })
-                        let resolvedName = storeSession(result.access_token, email, 'user')
-                        let resolvedRole: 'user' | 'admin' = 'user'
-                        try {
-                                const me = await getCurrentUser(result.access_token)
-                                resolvedName = me.name || resolvedName
-                                resolvedRole = me.role === 'admin' ? 'admin' : 'user'
-                                storeCurrentUser(result.access_token, resolvedName, resolvedRole)
-                        } catch {
-                                // Fallback to session defaults if /auth/me fails.
-                        }
-                        setToken(result.access_token)
-                        setUserName(resolvedName)
-                        setRole(resolvedRole)
-                        setAuthOpen(false)
+			let resolvedName = storeSession(result.access_token, email, 'user')
+			let resolvedRole: 'user' | 'admin' = 'user'
+			try {
+				const me = await getCurrentUser(result.access_token)
+				resolvedName = me.name || resolvedName
+				resolvedRole = me.role === 'admin' ? 'admin' : 'user'
+				storeCurrentUser(result.access_token, resolvedName, resolvedRole)
+			} catch {
+				// Fallback to session defaults if /auth/me fails.
+			}
+			setToken(result.access_token)
+			setUserName(resolvedName)
+			setRole(resolvedRole)
+			setAuthOpen(false)
 		} catch (error) {
 			setAuthError(error instanceof Error ? error.message : 'Authentication failed')
 		}
@@ -501,6 +510,43 @@ function App() {
 		}
 	}
 
+	async function handleCancelBooking(booking: MyBooking) {
+		if (!token) {
+			setMyBookingsError('Sign in to cancel a booking.')
+			return
+		}
+		setMyBookingsError('')
+		setCancellingBookingId(booking.id)
+		try {
+			await cancelBooking(booking.id, token)
+			setEvents((current) =>
+				current.map((item) =>
+					item.id === booking.event_id
+						? { ...item, seats_available: item.seats_available + booking.tickets }
+						: item,
+				),
+			)
+			setSelected((current) =>
+				current?.id === booking.event_id
+					? { ...current, seats_available: current.seats_available + booking.tickets }
+					: current,
+			)
+			await refreshMyBookings()
+		} catch (error) {
+			if (getApiStatus(error) === 401) {
+				clearSession()
+				setToken('')
+				setUserName('')
+				setRole(null)
+				setMyBookingsError('Sign in to view your bookings.')
+			} else {
+				setMyBookingsError(getApiMessage(error, 'Booking could not be cancelled.'))
+			}
+		} finally {
+			setCancellingBookingId(null)
+		}
+	}
+
 	function closeMyBookings() {
 		setMyBookingsOpen(false)
 		setMyBookingsError('')
@@ -556,9 +602,9 @@ function App() {
 						<div>
 							<p className="section-kicker">Now on sale</p>
 							<h2>Upcoming drops</h2>
-                                                        {role === 'admin' && (
-                                                                <button type="button" onClick={() => openAdmin('create')}>Create event</button>
-                                                        )}
+							{role === 'admin' && (
+								<button type="button" onClick={() => openAdmin('create')}>Create event</button>
+							)}
 						</div>
 						<div className="filter-row" aria-label="Filter events">
 							{([
@@ -611,9 +657,9 @@ function App() {
 											<strong>{formatCents(priceCents(event.ticket_price))}</strong>
 										</div>
 										{role === 'admin' && (
-                                                                                        <button type="button" onClick={() => openAdmin('add-seats', event)}>Add seats</button>
-                                                                                )}
-                                                                                <button
+											<button type="button" onClick={() => openAdmin('add-seats', event)}>Add seats</button>
+										)}
+										<button
 											type="button"
 											onClick={() => openDrawer(event)}
 											disabled={event.seats_available === 0}
@@ -833,27 +879,41 @@ function App() {
 						{myBookings.length === 0 && !myBookingsLoading && (
 							<div className="empty-state">
 								<span>NO BOOKINGS YET</span>
-								<h3>You haven't reserved any tickets yet.</h3>
-								<button type="button" onClick={closeMyBookings}>Back to events</button>
+								<h3>No bookings yet.</h3>
+								<p>Reserve tickets on any live drop and they will appear here.</p>
 							</div>
 						)}
 
 						{myBookings.length > 0 && (
-							<ul className="bookings-list">
-								{myBookings.map((booking) => (
-									<li className="booking-item" key={booking.id}>
-										<div className="item-details">
-											<span className="event-code">{booking.event.event_code}</span>
-											<h3>{booking.event.title}</h3>
-											<div className="item-meta">
+							<div className="bookings-list">
+								{myBookings.map((booking) => {
+									const cancellable = canCancelBooking(booking)
+									const isCancelling = cancellingBookingId === booking.id
+									return (
+										<article className="booking-card" key={booking.id}>
+											<div>
+												<span>{booking.event.event_code}</span>
+												<h3>{booking.event.title}</h3>
 												<time dateTime={booking.event.starts_at}>{formatDate(booking.event.starts_at)}</time>
-												<span>{booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'}</span>
 											</div>
-										</div>
-										<strong className="booking-total">{formatCents(priceCents(booking.total_price))}</strong>
-									</li>
-								))}
-							</ul>
+											<div>
+												<span>{booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'}</span>
+												<strong>{formatCents(priceCents(booking.total_price))}</strong>
+												{booking.status && <span>{booking.status}</span>}
+												{cancellable && (
+													<button
+														type="button"
+														onClick={() => void handleCancelBooking(booking)}
+														disabled={isCancelling}
+													>
+														{isCancelling ? 'Cancelling…' : 'Cancel'}
+													</button>
+												)}
+											</div>
+										</article>
+									)
+								})}
+							</div>
 						)}
 					</section>
 				</div>

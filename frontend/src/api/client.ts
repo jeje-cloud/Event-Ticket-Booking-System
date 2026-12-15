@@ -156,6 +156,16 @@ export async function getMyBookings(token: string): Promise<MyBooking[]> {
   return Array.isArray(payload.bookings) ? payload.bookings : []
 }
 
+export async function cancelBooking(bookingId: number, token: string): Promise<BookingResponse> {
+  const response = await fetch(`${API_BASE}/users/me/bookings/${bookingId}/cancel`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  return parseResponse<BookingResponse>(response)
+}
+
 export async function getCurrentUser(token: string): Promise<CurrentUser> {
   const response = await fetch(`${API_BASE}/auth/me`, {
     headers: {

@@ -6,6 +6,7 @@ import App from './App'
 vi.mock('./api/client', () => ({
   getEvents: vi.fn(),
   getEvent: vi.fn(),
+  getCurrentUser: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   bookTickets: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('./api/client', () => ({
   addSeats: vi.fn(),
   deleteEvent: vi.fn(),
   getMyBookings: vi.fn(),
+  cancelBooking: vi.fn(),
 }))
 
 const event = {
@@ -29,7 +31,14 @@ const event = {
 beforeEach(async () => {
   localStorage.clear()
   const client = await import('./api/client')
-  vi.mocked(client.getEvents).mockResolvedValue([event])
+  vi.mocked(client.getEvents).mockReset().mockResolvedValue([event])
+  vi.mocked(client.getCurrentUser).mockReset().mockResolvedValue({
+    id: 1,
+    email: 'admin@example.com',
+    name: 'System Admin',
+    role: 'admin',
+    created_at: '2027-01-01T00:00:00Z',
+  })
 })
 
 afterEach(() => {
@@ -60,7 +69,8 @@ describe('form requirement hints', () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'Red Stage Test' })
 
-    await user.click(screen.getByRole('button', { name: /create event/i }))
+    const createButtons = await screen.findAllByRole('button', { name: /create event/i })
+    await user.click(createButtons[0])
     expect(screen.getByText(/event code: 1–32 characters, trimmed and uppercased/i)).toBeInTheDocument()
     expect(screen.getByText(/title: 1–200 characters/i)).toBeInTheDocument()
     expect(screen.getByText(/future, timezone-aware UTC/i)).toBeInTheDocument()
@@ -68,7 +78,8 @@ describe('form requirement hints', () => {
     expect(screen.getByText(/ticket_price: non-negative NUMERIC\(10,2\) decimal/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Close' }))
-    await user.click(screen.getByRole('button', { name: /^add seats$/i }))
+    const addSeatButtons = await screen.findAllByRole('button', { name: /^add seats$/i })
+    await user.click(addSeatButtons[0])
     expect(screen.getByText(/seats must be a positive integer greater than 0/i)).toBeInTheDocument()
   })
 

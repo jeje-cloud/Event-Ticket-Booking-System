@@ -234,3 +234,28 @@ main { max-width: 1320px; margin: 0 auto; }
   font-size: 15px;
   white-space: nowrap;
 }
+
+.bookings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.booking-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.booking-card > div:last-child {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.booking-card button {
+    margin-left: 8px;
+}
