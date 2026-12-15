@@ -59,3 +59,10 @@ Copy `backend/.env.example` to `backend/.env` and replace the example password b
 2. **Frontend Auth Hydration & UI Fixes:** When Copilot hit usage limits mid-implementation, Gemini was used to inspect `src/App.tsx`, `src/api/client.ts`, `src/utils/auth.ts`, and `src/drop.css`, complete `/auth/me` role/name hydration on mount and login, gate admin controls (`Create event`, `Add seats`), and add desktop modal styling for `.bookings-modal`.
 3. **Human Review & Quality Control:** All AI-generated code and CSS were manually inspected, verified via browser DevTools (Network & LocalStorage), and validated with `pytest`, `npm test -- --run`, `npm run lint`, and `npm run build`.
 4. **Raw Prompt Logs:** Unedited conversation histories from all AI sessions used during this assessment are preserved in the [`prompts/`](./prompts) directory at the root of this repository.
+
+
+## Live Deployment
+
+- **Frontend (Vercel):** https://event-ticket-booking-system-brown.vercel.app/
+- **Backend API (Render):** https://event-ticket-booking-system-f4xl.onrender.com
+- **API Docs (Swagger):** https://event-ticket-booking-system-f4xl.onrender.com/docs
